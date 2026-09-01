@@ -4,6 +4,17 @@ const COLOR_GREEN = "\x1b[32m"
 const COLOR_RED = "\x1b[31m"
 const COLOR_RESET = "\x1b[0m"
 
+# Useful to generate dictionaries for `@expected`
+function _print_dict(name, keys, test_func)
+    println("$(name) = Dict(")
+    for key in keys
+        println("\t$(key) => $(test_func(key)),")
+    end
+    println(")")
+
+    return nothing
+end
+
 # Turns macro arguments into a call to `func`, treating `name=value` arguments as keywords.
 function _forward_call(func, args)
     is_kw(a) = Meta.isexpr(a, :(=))
