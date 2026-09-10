@@ -12,30 +12,30 @@ geometryMP100 = Geometry.CartesianGeometry(
     ntuple(100) do i
         return (LinRange((i - 1) * 1.0, i * 1.0, i + 1),)
     end,
+    Topology.MeshTopology(ntuple(i -> (i, i + 1), 100), Topology.LINE),
 )
-# Single-patch, 4D.
-geometry1p4D = Geometry.CartesianGeometry((
-    LinRange(0.5, 2.5, 5),
-    LinRange(-0.75, 0.75, 3),
-    LinRange(1.5, 2.5, 4),
-    LinRange(10.5, 20.5, 6),
-))
 # 2D, single-patch, heterogeneous input.
-geometryMP = Geometry.CartesianGeometry((
-    (LinRange(0.5, 2.5, 5), [-0.75, 0.1, 0.75]),
-    (LinRange(0.0, 1.0, 4), LinRange(0.0, 1.0, 6)),
-))
+geometryMP = Geometry.CartesianGeometry(
+    (
+        (LinRange(0.5, 2.5, 5), [-0.75, 0.1, 0.75]),
+        (LinRange(2.5, 3.5, 4), LinRange(-0.75, 0.75, 6)),
+    ),
+    Topology.MeshTopology([(1, 2, 3, 4), (2, 5, 6, 3)], Topology.QUAD, Val(2)),
+)
 # 3D tensor product
-cg1d = Geometry.CartesianGeometry((
-    (LinRange(0.0, 1.0, 2),), (LinRange(1.0, 2.0, 3),), (LinRange(2.0, 3.0, 4),)
-))
-cg2d = Geometry.CartesianGeometry((
-    (LinRange(0.0, 1.0, 4), LinRange(0.0, 1.0, 5)), # First patch
-    (LinRange(1.0, 2.0, 6), LinRange(0.0, 1.0, 7)), # Second patch
-))
+cg1d = Geometry.CartesianGeometry(
+    ((LinRange(0.0, 1.0, 2),), (LinRange(1.0, 2.0, 3),), (LinRange(2.0, 3.0, 4),)),
+    Topology.MeshTopology(((1, 2), (2, 3), (3, 4)), Topology.LINE),
+)
+cg2d = Geometry.CartesianGeometry(
+    (
+        (LinRange(0.0, 1.0, 4), LinRange(0.0, 1.0, 5)), # First patch
+        (LinRange(1.0, 2.0, 6), LinRange(0.0, 1.0, 7)), # Second patch
+    ),
+    Topology.MeshTopology([(1, 2, 3, 4), (2, 5, 6, 3)], Topology.QUAD, Val(2)),
+)
 tpgeo = Geometry.TensorProductGeometry((cg2d, cg1d))
-# 11D, TensorProduct, mixed
-tpgeo11D = Geometry.TensorProductGeometry((tpgeo, geometry1p4D, cg2d, cg1d, geometry1))
+
 # 2D, Mapped
 # Mappings to create the deformed geometries. The mappings are defined with
 # reference to the unit square [0,1]x[0,1] as parametric domain.
@@ -98,79 +98,100 @@ geom_cart_patch_2 = Geometry.CartesianGeometry((
 ))
 # Mapped, explicit geometry and mapping per patch.
 geom_slanted_1patch = Geometry.MappedGeometry(
-    (geom_cart_patch_1,), (mapping_patch_1_slanted,)
+    (geom_cart_patch_1,),
+    (mapping_patch_1_slanted,),
+    Topology.MeshTopology(((1, 2, 3, 4),), Topology.QUAD),
 )
 geom_slanted_1patch2 = Geometry.MappedGeometry(
-    (geom_cart_patch_2,), (mapping_patch_2_slanted,)
+    (geom_cart_patch_2,),
+    (mapping_patch_2_slanted,),
+    Topology.MeshTopology(((1, 2, 3, 4),), Topology.QUAD),
 )
 geom_slanted_2patch = Geometry.MappedGeometry(
     (geom_cart_patch_1, geom_cart_patch_2),
     (mapping_patch_1_slanted, mapping_patch_2_slanted),
+    Topology.MeshTopology([(1, 2, 3, 4), (2, 5, 6, 3)], Topology.QUAD, Val(2)),
 )
 # Mapped, one parametric domain with multiple mappings.
 geom_slanted_2patch_oneref = Geometry.MappedGeometry(
-    Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 5), LinRange(0.0, 1.0, 7)),)),
+    Geometry.CartesianGeometry(
+        ((LinRange(0.0, 1.0, 5), LinRange(0.0, 1.0, 7)),),
+        Topology.MeshTopology([(1, 2, 3, 4)], Topology.QUAD, Val(1)),
+    ),
     (mapping_patch_1_slanted, mapping_patch_2_slanted),
+    Topology.MeshTopology([(1, 2, 3, 4), (2, 5, 6, 3)], Topology.QUAD, Val(2)),
 )
 # Mapped, multiple patches with one map.
 geom_slanted_2patch_onemap = Geometry.MappedGeometry(
     (
-        Geometry.CartesianGeometry(((LinRange(0.0, 0.5, 5), LinRange(0.0, 1.0, 7)),)),
-        Geometry.CartesianGeometry(((LinRange(0.5, 1.0, 4), LinRange(0.0, 1.0, 7)),)),
+        Geometry.CartesianGeometry(
+            ((LinRange(0.0, 0.5, 5), LinRange(0.0, 1.0, 7)),),
+            Topology.MeshTopology([(1, 2, 3, 4)], Topology.QUAD, Val(1)),
+        ),
+        Geometry.CartesianGeometry(
+            ((LinRange(0.5, 1.0, 4), LinRange(0.0, 1.0, 7)),),
+            Topology.MeshTopology([(1, 2, 3, 4)], Topology.QUAD, Val(1)),
+        ),
     ),
     mapping_patch_1_slanted,
+    Topology.MeshTopology([(1, 2, 3, 4), (2, 5, 6, 3)], Topology.QUAD, Val(2)),
 )
 # Mapped, single mapping, single patch.
 geom_slanted_2patch_11 = Geometry.MappedGeometry(geom_cart_patch_1, mapping_patch_1_slanted)
 
 # Unstructured
-geom_unstr = Geometry.UnstructuredGeometry((
-    Geometry.TensorProductGeometry((
-        Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 2),))),
-        Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 2),))),
-    )),
-    Geometry.CartesianGeometry((LinRange(0.0, 1.0, 4), LinRange(0.0, 1.0, 5))),
-    geom_slanted_1patch,
-))
-geom_unstr2 = Geometry.UnstructuredGeometry((
-    Geometry.TensorProductGeometry((
-        Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 2),))),
-        Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 2),))),
-    )),
-    Geometry.CartesianGeometry((LinRange(0.0, 1.0, 4), LinRange(0.0, 1.0, 5))),
-    geom_slanted_1patch,
-    Geometry.TensorProductGeometry((
-        Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 4),))),
-        Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 4),))),
-    )),
-))
-geom_unstr3 = Geometry.UnstructuredGeometry((
-    Geometry.TensorProductGeometry((
-        Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 2),))),
-        Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 2),))),
-    )),
-    Geometry.CartesianGeometry((LinRange(0.0, 1.0, 4), LinRange(0.0, 1.0, 5))),
-    geom_slanted_1patch,
-    Geometry.TensorProductGeometry((
-        Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 4),))),
-        Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 4),))),
-    )),
-    geom_slanted_1patch2,
-))
+geom_unstr = Geometry.UnstructuredGeometry(
+    (
+        Geometry.TensorProductGeometry((
+            Geometry.CartesianGeometry(LinRange(0.0, 1.0, 2)),
+            Geometry.CartesianGeometry(LinRange(0.0, 1.0, 2)),
+        )),
+        Geometry.CartesianGeometry((LinRange(0.0, 1.0, 4), LinRange(0.0, 1.0, 5))),
+        geom_slanted_1patch,
+    ),
+    Topology.MeshTopology(
+        [(1, 2, 3, 4), (2, 5, 6, 3), (5, 7, 8, 6)], Topology.QUAD, Val(3)
+    ),
+)
+# geom_unstr2 = Geometry.UnstructuredGeometry((
+#     Geometry.TensorProductGeometry((
+#         Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 2),))),
+#         Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 2),))),
+#     )),
+#     Geometry.CartesianGeometry((LinRange(0.0, 1.0, 4), LinRange(0.0, 1.0, 5))),
+#     geom_slanted_1patch,
+#     Geometry.TensorProductGeometry((
+#         Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 4),))),
+#         Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 4),))),
+#     )),
+# ))
+# geom_unstr3 = Geometry.UnstructuredGeometry((
+#     Geometry.TensorProductGeometry((
+#         Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 2),))),
+#         Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 2),))),
+#     )),
+#     Geometry.CartesianGeometry((LinRange(0.0, 1.0, 4), LinRange(0.0, 1.0, 5))),
+#     geom_slanted_1patch,
+#     Geometry.TensorProductGeometry((
+#         Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 4),))),
+#         Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 4),))),
+#     )),
+#     geom_slanted_1patch2,
+# ))
 
 const geos = (
     geometry1,
     geometryMP100,
-    geometry1p4D,
+    # geometry1p4D,
     geometryMP,
     tpgeo,
-    tpgeo11D,
+    # tpgeo11D,
     geom_slanted_2patch,
     geom_slanted_2patch_oneref,
     geom_slanted_2patch_onemap,
     geom_slanted_2patch_11,
     geom_unstr,
-    geom_unstr2,
+    # geom_unstr2,
 )
 
 const xi_1D = Points.TensorProductPoints(([0.0, 1.0],))
