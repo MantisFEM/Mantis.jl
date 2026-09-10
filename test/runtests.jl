@@ -15,14 +15,14 @@ end
 @testset verbose = true "Points" begin
     include("Points/runtests.jl")
 end
+@testset verbose = true "Quadrature" begin
+    include("Quadrature/runtests.jl")
+end
 @testset verbose = true "Geometry" begin
     include("Geometry/runtests.jl")
 end
 @testset verbose = true "FunctionSpaces" begin
     include("FunctionSpaces/runtests.jl")
-end
-@testset verbose = true "Quadrature" begin
-    include("Quadrature/runtests.jl")
 end
 @testset verbose = true "Forms" begin
     include("Forms/runtests.jl")
