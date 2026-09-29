@@ -383,7 +383,6 @@ create_polar_spline_de_rham_complex
 In `Mantis`, boundary conditions are set during assembly (see the [assembly page](@ref DocAssemblyModule) for the details), but the following functions can help in specifying boundary conditions.
 ```@docs
 set_dirichlet_boundary_conditions
-trace_basis_idxs
 ```
 
 ### [Other Helper Functions](@id FormsOtherHelpers)
