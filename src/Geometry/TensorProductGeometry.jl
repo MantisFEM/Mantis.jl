@@ -1,27 +1,42 @@
 """
 	TensorProductGeometry{
-		manifold_dim, image_dim, num_patches, num_geometries, TP
+		manifold_dim, image_dim, num_patches, num_geometries, T, TP, C
 	} <: AbstractGeometry{manifold_dim, image_dim, num_patches}
 
 A geometry built by globally tensoring multiple factor geometries. The resulting
 tensor-product geometry has a `manifold_dim` equal to the sum of the factor geometries'
-manifold dimensions.
+manifold dimensions, which is at most 3.
 
 The interface with `TensorProducts` is done by defining the number of objects of a geometry
 as the number of elements; the ids then refer to element ids. See [`TensorProducts`](@ref).
 
+# Constructors
+- `TensorProductGeometry(geometries::NTuple{num_geometries, AbstractGeometry}, topology)`:
+    General constructor.
+- `TensorProductGeometry(geometries::NTuple{num_geometries, AbstractGeometry})`: The
+    topology is the tensor product of the factor topologies: the shared single-patch
+    topology if all factors have one patch, and the [`Topology.MeshTopology`](@ref) given by
+    [`Topology.tensor_product_topology`](@ref) otherwise.
+
 # Fields
+- `topology::T`: The [`Topology.AbstractTopology`](@ref) connecting the patches.
 - `tensor_product::TP`: A `TensorProducts.TensorProduct` of the factor geometries.
 - `num_elements_per_patch::NTuple{num_patches, Int}`: The number of elements on each patch.
+- `cart_patches::C`: `CartesianIndices` converting a patch id into the patch ids of the
+    factor geometries.
 """
-struct TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries, TP} <:
-       AbstractGeometry{manifold_dim, image_dim, num_patches}
-    tensor_product::TP
+struct TensorProductGeometry{
+    manifold_dim, image_dim, num_patches, num_geometries, PT, TP
+} <: AbstractGeometry{manifold_dim, image_dim, num_patches}
+    topology::Topology.MeshTopology{manifold_dim, num_patches, PT}
+    tensor_product::TensorProducts.TensorProduct{TP, num_geometries}
     num_elements_per_patch::NTuple{num_patches, Int}
+    cart_patches::CartesianIndices{num_geometries, NTuple{num_geometries, Base.OneTo{Int}}}
 
     function TensorProductGeometry(
-        geometries::T
-    ) where {num_geometries, T <: NTuple{num_geometries, AbstractGeometry}}
+        geometries::G
+    ) where {num_geometries, G <: NTuple{num_geometries, AbstractGeometry}}
+        topology = Topology.tensor_product_topology(map(get_topology, geometries))
         tensor_product = TensorProduct(geometries)
         manifold_dim = sum(get_manifold_dim, geometries)
         image_dim = sum(get_image_dim, geometries)
@@ -39,24 +54,189 @@ struct TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometrie
             )
         end
 
+        if manifold_dim != Topology.get_manifold_dim(topology)
+            throw(
+                ArgumentError(
+                    LazyString(
+                        "The given topology does not have the same manifold_dim (",
+                        Topology.get_manifold_dim(topology),
+                        ") as the sum of the manifold_dims of the input geometries (",
+                        manifold_dim,
+                        ").",
+                    ),
+                ),
+            )
+        end
+        if num_patches != Topology.get_num_patches(topology)
+            throw(
+                ArgumentError(
+                    LazyString(
+                        "The given topology does not have the same number of patches (",
+                        Topology.get_num_patches(topology),
+                        ") as the product of the number of patches of the input ",
+                        "geometries (",
+                        num_patches,
+                        ").",
+                    ),
+                ),
+            )
+        end
+
         return new{
-            manifold_dim, image_dim, num_patches, num_geometries, typeof(tensor_product)
+            manifold_dim,
+            image_dim,
+            num_patches,
+            num_geometries,
+            Topology.get_patch_type(topology),
+            typeof(geometries),
         }(
-            tensor_product, num_elements_per_patch
+            topology, tensor_product, num_elements_per_patch, cart_num_patches
         )
     end
 end
 
-TensorProductGeometry(geometries...) = TensorProductGeometry(geometries)
+# TensorProductGeometry(geometries...) = TensorProductGeometry(geometries)
+
+function Base.eltype(
+    ::Type{
+        TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries, PT, TP}
+    },
+) where {manifold_dim, image_dim, num_patches, num_geometries, PT, TP <: Tuple}
+    # The factors may have different element types, so promote them.
+    return promote_type(map(eltype, fieldtypes(TP))...)
+end
 
 get_tensor_product(geometry::TensorProductGeometry) = geometry.tensor_product
+
+function get_elements(
+    geometry::TensorProductGeometry,
+    patch_id::Int,
+    local_object_id::Int,
+    geometric_dim::Int,
+    rotation::Int=0,
+    orientation::Int=1,
+)
+    position = Topology.id_to_position(
+        Topology.get_topological_patch(get_topology(geometry)),
+        geometric_dim,
+        local_object_id,
+    )
+
+    # Compute the element_ids on this patch from the topological position.
+    num_elements_per_dim = get_factor_num_elements(geometry, patch_id)
+    mask = ntuple(get_manifold_dim(geometry)) do i
+        if position[i] == 0
+            return 1:num_elements_per_dim[i]
+        elseif position[i] == -1
+            return 1:1
+        else
+            return num_elements_per_dim[i]:num_elements_per_dim[i]
+        end
+    end
+    cart_elements = CartesianIndices(mask)
+    # The elements of a patch are numbered lexicographically, as for a CartesianGeometry.
+    lin_num_elements = LinearIndices(num_elements_per_dim)
+    element_ids = [lin_num_elements[ci] for ci in cart_elements]
+
+    # Compute the corresponding global element_id.
+    offset = 0
+    for i in 1:(patch_id - 1)
+        offset += get_num_elements(geometry, i)
+    end
+
+    # Drop the dimensions the object is fixed along, so that the result is an array of
+    # dimension geometric_dim. These dimensions are indicated by the zeros in the position.
+    dims_to_drop = Tuple(findall(!iszero, position))
+    element_ids = dropdims(element_ids .+ offset; dims=dims_to_drop)
+
+    # Match the element numbering to the requested rotation and orientation.
+    if geometric_dim == 1
+        # An edge has a single direction, so reversing it reverses the element order.
+        orientation == -1 && (element_ids = reverse(element_ids))
+    elseif geometric_dim == 2
+        # A quadrilateral face is matched by transposing (reversed orientation) and then
+        # rotating by quarter turns.
+        orientation == -1 && (element_ids = transpose(element_ids))
+        rotation != 0 && (element_ids = rotl90(element_ids, rotation))
+    end
+
+    # Return flattened (as vector) numbers
+    return vec(element_ids)
+end
+
+function get_factor_num_elements(
+    geometry::TensorProductGeometry{manifold_dim},
+    patch_id::Int,
+    local_object_id::Int=1,
+    geometric_dim::Int=manifold_dim,
+) where {manifold_dim}
+    # As for a CartesianGeometry, count the elements per manifold direction (not per
+    # factor, which differs as soon as a factor is not one-dimensional).
+    num_elements_per_dimension = _num_elements_per_direction(geometry, patch_id)
+
+    if geometric_dim == manifold_dim && local_object_id == 1
+        return num_elements_per_dimension
+    else
+        position = Topology.id_to_position(
+            Topology.get_topological_patch(get_topology(geometry)),
+            geometric_dim,
+            local_object_id,
+        )
+
+        constituent_num_elements = ntuple(manifold_dim) do i
+            if position[i] == 0
+                return num_elements_per_dimension[i]
+            else
+                return 0
+            end
+        end
+
+        return constituent_num_elements
+    end
+end
+
+"""
+    _num_elements_per_direction(geometry::AbstractGeometry, patch_id::Int)
+
+Return the number of elements of patch `patch_id` of `geometry` along each of its manifold
+directions.
+
+For a general geometry, these are the numbers of elements on the edges of the patch that
+start at its first vertex. For a tensor-product geometry, they are the concatenation of the
+numbers of its factors, whose directions it inherits in order.
+"""
+function _num_elements_per_direction(
+    geometry::AbstractGeometry{manifold_dim}, patch_id::Int
+) where {manifold_dim}
+    manifold_dim == 1 && return (get_num_elements(geometry, patch_id),)
+
+    patch = Topology.get_topological_patch(get_topology(geometry))
+    return ntuple(Val(manifold_dim)) do direction
+        position = ntuple(dim -> dim == direction ? 0 : -1, Val(manifold_dim))
+        edge_id = Topology.position_to_id(patch, position)
+        return get_num_elements(geometry, patch_id, edge_id, 1)
+    end
+end
+
+function _num_elements_per_direction(geometry::CartesianGeometry, patch_id::Int)
+    return get_factor_num_elements(geometry, patch_id)
+end
+
+function _num_elements_per_direction(geometry::TensorProductGeometry, patch_id::Int)
+    factor_patch_ids = Tuple(geometry.cart_patches[patch_id])
+    factor_num_elements = map(
+        _num_elements_per_direction, get_factor_geometries(geometry), factor_patch_ids
+    )
+    return merge_tuples(factor_num_elements...)
+end
 
 function get_num_elements(geometry::TensorProductGeometry)
     #=
     The `TensorProducts` module already implements a `get_num_objects` by checking the size
     of the `CartesianIndices` iterator.
-    However, `TensorProducts` needs to call `get_num_objects` on the factor geometries, which
-    is why there is also a `TensorProducts.get_num_objects(geometry::AbstractGeometry)`.
+    However, `TensorProducts` needs to call `get_num_objects` on the factor geometries,
+    which is why there is also a
+    `TensorProducts.get_num_objects(geometry::AbstractGeometry)`.
     =#
     return TensorProducts.get_num_objects(get_tensor_product(geometry))
 end
@@ -111,13 +291,24 @@ function get_factor_num_elements(geometry::TensorProductGeometry)
 end
 
 function get_factor_element_ids(geometry::TensorProductGeometry, element_id::Int)
-    # While the elements are globally tensored in TPGeometry, the output should be
-    # consistent with the same function for CartesianGeometry, which also returns the
-    # patch_id, so we do that here too.
     patch_id, local_element_id = get_patch_and_local_element_id(geometry, element_id)
+    factors = get_factor_geometries(geometry)
+    factor_patch_ids = Tuple(geometry.cart_patches[patch_id])
 
-    return TensorProducts.get_factor_ids(get_tensor_product(geometry), local_element_id),
-    patch_id
+    # The elements of a patch are numbered lexicographically, so the factor element ids
+    # follow from the number of elements of each factor patch.
+    factor_num_elements = map(get_num_elements, factors, factor_patch_ids)
+    local_factor_ids = Tuple(CartesianIndices(factor_num_elements)[local_element_id])
+
+    # The factor geometries number their elements globally, so add the number of
+    # elements in their preceding patches.
+    offsets = map(_get_offset, factors, factor_patch_ids)
+
+    return local_factor_ids .+ offsets, patch_id
+end
+
+function _get_offset(geometry::AbstractGeometry, patch_id)
+    return sum(get_num_elements_per_patch(geometry)[1:(patch_id - 1)]; init=0)
 end
 
 """
@@ -178,15 +369,13 @@ function get_factor_image_indices(geometry::TensorProductGeometry)
 end
 
 function get_factor_element_vertices(geometry::TensorProductGeometry, element_id::Int)
-    return TensorProducts.mapfactors(
-        get_element_vertices, get_tensor_product(geometry), element_id
-    )
+    factor_ids, _ = get_factor_element_ids(geometry, element_id)
+    return map(get_element_vertices, get_factor_geometries(geometry), factor_ids)
 end
 
 function get_factor_element_lengths(geometry::TensorProductGeometry, element_id::Int)
-    return TensorProducts.mapfactors(
-        get_element_lengths, get_tensor_product(geometry), element_id
-    )
+    factor_ids, _ = get_factor_element_ids(geometry, element_id)
+    return map(get_element_lengths, get_factor_geometries(geometry), factor_ids)
 end
 
 function get_factor_evaluation_points(
@@ -330,37 +519,40 @@ function evaluate(
     return eval
 end
 
+# Block-diagonal concatenation of statically sized matrices. Note that `hcat` and `vcat` are
+# used instead of hvcat since the latter is not specialised for StaticArrays.
+_blockdiag(a::SMatrix) = a
+function _blockdiag(a::SMatrix{ra, ca, T}, b::SMatrix{rb, cb, T}) where {ra, ca, rb, cb, T}
+    return hcat(vcat(a, zeros(SMatrix{rb, ca, T})), vcat(zeros(SMatrix{ra, cb, T}), b))
+end
+function _blockdiag(
+    a::SMatrix{ra, ca, T}, b::SMatrix{rb, cb, T}, c::SMatrix{rc, cc, T}
+) where {ra, ca, rb, cb, rc, cc, T}
+    return hcat(
+        vcat(a, zeros(SMatrix{rb, ca, T}), zeros(SMatrix{rc, ca, T})),
+        vcat(zeros(SMatrix{ra, cb, T}), b, zeros(SMatrix{rc, cb, T})),
+        vcat(zeros(SMatrix{ra, cc, T}), zeros(SMatrix{rb, cc, T}), c),
+    )
+end
+
 function jacobian(
     geometry::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries},
     element_id::Int,
     xi::Points.TensorProductPoints{manifold_dim},
 ) where {manifold_dim, image_dim, num_patches, num_geometries}
     factor_jacobians = get_factor_jacobians(geometry, element_id, xi)
-    factor_image_indices = get_factor_image_indices(geometry)
-    factor_manifold_indices = get_factor_manifold_indices(geometry)
     factor_eval_points = get_factor_evaluation_points(geometry, xi)
-    factor_num_points = map(Points.get_num_points, factor_eval_points)
-    cart_num_points = CartesianIndices(factor_num_points)
+    cart_num_points = CartesianIndices(map(Points.get_num_points, factor_eval_points))
 
-    num_eval_points = Points.get_num_points(xi)
     J = Vector{SMatrix{image_dim, manifold_dim, Float64, image_dim * manifold_dim}}(
-        undef, num_eval_points
+        undef, length(cart_num_points)
     )
-    Jp = Ref(zero(MMatrix{image_dim, manifold_dim, Float64, image_dim * manifold_dim}))
-    geo_id = Ref(1)
-    for point in eachindex(J)
-        jacs_per_point = map(getindex, factor_jacobians, Tuple(cart_num_points[point]))
-        foreach(jacs_per_point) do jac_i
-            factor_manifold_range =
-                factor_manifold_indices[geo_id[]][1]:factor_manifold_indices[geo_id[]][end]
-            factor_image_range =
-                factor_image_indices[geo_id[]][1]:factor_image_indices[geo_id[]][end]
-            setindex!(Jp[], jac_i, factor_image_range, factor_manifold_range)
-            return geo_id[] += 1
-        end
-        J[point] = SMatrix{image_dim, manifold_dim}(Jp[])
-        geo_id[] = 1
+    for (point, point_ids) in enumerate(cart_num_points)
+        # The Jacobian of the tensor product is the block-diagonal matrix of the factor
+        # Jacobians.
+        J[point] = _blockdiag(map(getindex, factor_jacobians, Tuple(point_ids))...)
     end
+
     return J
 end
 
@@ -370,27 +562,15 @@ function jacobian(
     xi::Points.AbstractPoints{manifold_dim},
 ) where {manifold_dim, image_dim, num_patches, num_geometries}
     factor_jacobians = get_factor_jacobians(geometry, element_id, xi)
-    factor_image_indices = get_factor_image_indices(geometry)
-    factor_manifold_indices = get_factor_manifold_indices(geometry)
 
     num_eval_points = Points.get_num_points(xi)
     J = Vector{SMatrix{image_dim, manifold_dim, Float64, image_dim * manifold_dim}}(
         undef, num_eval_points
     )
-    Jp = Ref(zero(MMatrix{image_dim, manifold_dim, Float64, image_dim * manifold_dim}))
-    geo_id = Ref(1)
     for point in eachindex(J)
-        jacs_per_point = map(getindex, factor_jacobians, ntuple(i -> i, num_geometries))
-        foreach(jacs_per_point) do jac_i
-            factor_manifold_range =
-                factor_manifold_indices[geo_id[]][1]:factor_manifold_indices[geo_id[]][end]
-            factor_image_range =
-                factor_image_indices[geo_id[]][1]:factor_image_indices[geo_id[]][end]
-            setindex!(Jp[], jac_i, factor_image_range, factor_manifold_range)
-            return geo_id[] += 1
-        end
-        J[point] = SMatrix{image_dim, manifold_dim}(Jp[])
-        geo_id[] = 1
+        J[point] = _blockdiag(
+            map(getindex, factor_jacobians, ntuple(i -> i, Val(num_geometries)))...
+        )
     end
 
     return J
@@ -402,25 +582,13 @@ function hessian(
     xi::Points.TensorProductPoints{manifold_dim},
 ) where {manifold_dim, image_dim, num_patches, num_geometries}
     factor_hessians = get_factor_hessians(geometry, element_id, xi)
-    factor_image_indices = get_factor_image_indices(geometry)
-    factor_manifold_indices = get_factor_manifold_indices(geometry)
     factor_eval_points = get_factor_evaluation_points(geometry, xi)
-    factor_num_points = map(Points.get_num_points, factor_eval_points)
-    cart_num_points = CartesianIndices(factor_num_points)
+    cart_num_points = CartesianIndices(map(Points.get_num_points, factor_eval_points))
 
-    num_eval_points = Points.get_num_points(xi)
-
-    H = [
-        _hessian_per_point(
-            geometry,
-            factor_hessians,
-            factor_image_indices,
-            factor_manifold_indices,
-            Tuple(cart_num_points[point]),
-        ) for point in 1:num_eval_points
+    return [
+        _hessian_per_point(map(getindex, factor_hessians, Tuple(point_ids))) for
+        point_ids in vec(cart_num_points)
     ]
-
-    return H
 end
 
 function hessian(
@@ -429,62 +597,47 @@ function hessian(
     xi::Points.AbstractPoints{manifold_dim},
 ) where {manifold_dim, image_dim, num_patches, num_geometries}
     factor_hessians = get_factor_hessians(geometry, element_id, xi)
-    factor_image_indices = get_factor_image_indices(geometry)
-    factor_manifold_indices = get_factor_manifold_indices(geometry)
 
     num_eval_points = Points.get_num_points(xi)
 
-    H = [
+    return [
         _hessian_per_point(
-            geometry,
-            factor_hessians,
-            factor_image_indices,
-            factor_manifold_indices,
-            ntuple(i -> i, num_geometries),
+            map(getindex, factor_hessians, ntuple(i -> i, Val(num_geometries)))
         ) for _ in 1:num_eval_points
     ]
-
-    return H
 end
 
-function _hessian_per_point(
-    geometry::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries},
-    factor_hessians,
-    factor_image_indices,
-    factor_manifold_indices,
-    tup,
-) where {manifold_dim, image_dim, num_patches, num_geometries}
-    Hp = Ref(
-        zero(MMatrix{manifold_dim, manifold_dim, Float64, manifold_dim * manifold_dim})
+"""
+    _hessian_per_point(factor_hessians_per_point::Tuple)
+
+Return the Hessians of all the image components of a tensor-product geometry at one point,
+given the Hessians of the factor geometries at that point. `factor_hessians_per_point` has
+one entry per factor, which is the tuple with a Hessian for each of its image components.
+The Hessian of an image component of the tensor product is zero, except in the block of the
+factor to which that component belongs.
+"""
+function _hessian_per_point(factor_hessians_per_point::Tuple)
+    zero_blocks = map(hessians -> zero(first(hessians)), factor_hessians_per_point)
+    return _hessian_per_point((), factor_hessians_per_point, zero_blocks)
+end
+
+# Recursion over the factors. `zero_blocks_before` are the zero blocks of the factors that
+# were already handled, and `zero_blocks` those of the factors that are still to do, the
+# first of which is the factor that is currently handled.
+_hessian_per_point(::Tuple, ::Tuple{}, ::Tuple{}) = ()
+function _hessian_per_point(zero_blocks_before::Tuple, hessians::Tuple, zero_blocks::Tuple)
+    zero_blocks_after = Base.tail(zero_blocks)
+    factor_component_hessians = map(
+        hessian -> _blockdiag(zero_blocks_before..., hessian, zero_blocks_after...),
+        first(hessians),
     )
-    geo_id = Ref(1)
 
-    factor_hessians_per_point = map(getindex, factor_hessians, tup)
-
-    return ntuple(Val(image_dim)) do im_i
-        Hp[] = zero(
-            MMatrix{manifold_dim, manifold_dim, Float64, manifold_dim * manifold_dim}
-        )
-
-        foreach(factor_hessians_per_point) do hessian_i
-            factor_im_i = findfirst(
-                isequal(im_i),
-                factor_image_indices[geo_id[]][1]:factor_image_indices[geo_id[]][end],
-            )
-            factor_manifold_range =
-                factor_manifold_indices[geo_id[]][1]:factor_manifold_indices[geo_id[]][end]
-            if !isnothing(factor_im_i)
-                setindex!(
-                    Hp[],
-                    hessian_i[factor_im_i],
-                    factor_manifold_range,
-                    factor_manifold_range,
-                )
-            end
-            return geo_id[] += 1
-        end
-        geo_id[] = 1
-
-        return SMatrix{manifold_dim, manifold_dim}(Hp[])
-    end
+    return (
+        factor_component_hessians...,
+        _hessian_per_point(
+            (zero_blocks_before..., first(zero_blocks)),
+            Base.tail(hessians),
+            zero_blocks_after,
+        )...,
+    )
 end
