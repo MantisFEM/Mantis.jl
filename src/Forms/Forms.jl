@@ -519,10 +519,14 @@ Evaluate any form (expression) on the given `element_id` at the given points `xi
     a `Vector` for `AbstractFormField`s and a `Matrix` for `AbstractFormSpace`s)  of size
     `(num_evaluation_points,)`, `(num_evaluation_points, num_basis_functions_on_element)`,
     respectively. For expressions involving two forms (such as the `wedge`), the entries
-    will be of type `Array{Float64, 1 + expression_rank_1 + expression_rank_2}`
-- `form_basis_indices::Vector{Vector{Int}}`: The indices of the underlying function space
-    that have been evaluated (the inner vector), per basis (the outer vector). For
-    `AbstractFormField`s (things without a basis), this will always be [[1]].
+    will be of type `Array{Float64, 1 + expression_rank_1 + expression_rank_2}`. All
+    components are evaluated on the same basis functions, so the evaluations of a basis
+    function whose component is zero on the element are zero.
+- `form_basis_indices::Vector{Vector{Int}}`: The global indices of the underlying function
+    space(s) that have been evaluated (the inner vector), per expression (the outer vector):
+    `form_basis_indices[e]` are the indices corresponding to the `e`-th basis dimension of
+    every component of the evaluation. For `AbstractFormField`s (things without a basis),
+    this will always be `[[1]]`.
 
 # Examples
 Evaluating a ``0``-form and its pullback:

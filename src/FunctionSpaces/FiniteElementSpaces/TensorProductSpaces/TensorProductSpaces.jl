@@ -554,6 +554,14 @@ function get_basis_indices(space::TensorProductSpace, element_id::Int, component
     return get_basis_indices(space, element_id)
 end
 
+function get_local_basis_indices(
+    space::TensorProductSpace, element_id::Int, component_id::Int
+)
+    _check_single_component_id(component_id)
+
+    return 1:get_num_basis(space, element_id)
+end
+
 function get_local_basis(
     space::TensorProductSpace{manifold_dim},
     element_id::Int,

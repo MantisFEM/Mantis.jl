@@ -96,11 +96,11 @@ vector-field are defined in reference, curvilinear coordinates.
     canonical domain and point structure.
 
 # Returns
-- `::Vector{Matrix{Float64}}`: Each component of the vector, corresponding to each ∂ᵢ,
+- `::Vector{Matrix{T}}`: Each component of the vector, corresponding to each ∂ᵢ,
     stores the sharp evaluation. The size of each matrix is (number of evaluation
     points)x(number of basis functions).
-- `::Vector{Vector{Int}}`: Each component of the vector, corresponding to each ∂ᵢ, stores
-    the indices of the evaluated basis functions.
+- `::Vector{Vector{Int}}`: The (dummy) indices, see [`evaluate`](@ref). Since the sharp is
+    only defined for expressions of rank 0, these are always `[[1]]`.
 """
 function evaluate(
     sharp::Sharp{manifold_dim}, element_id::Int, xi::Points.AbstractPoints{manifold_dim}
@@ -113,26 +113,25 @@ end
 function _evaluate_sharp(
     form_expression::AbstractForm{manifold_dim},
     element_id::Int,
-    xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim}
+    xi::Points.AbstractPoints{manifold_dim, T},
+) where {manifold_dim, T}
     inv_g, _, _ = Geometry.inv_metric(get_geometry(form_expression), element_id, xi)
     num_form_components = manifold_dim # = binomial(manifold_dim, 1)
     form_eval, form_indices = evaluate(form_expression, element_id, xi)
-    num_points = size(form_eval[1], 1)
-    sharp_eval = [zeros(num_points, 1) for _ in 1:num_form_components]
+    num_points = Points.get_num_points(xi)
+    sharp_eval = [zeros(T, num_points, 1) for _ in 1:num_form_components]
+    weights = _point_weights(
+        p -> inv_g[p], num_points, num_form_components, num_form_components, T
+    )
     # ♯: dξⁱ ↦ ♯(dξⁱ) = gⁱʲ∂ⱼ
-    for point in 1:num_points
-        inv_g_point = inv_g[point]
-        for new_component in 1:num_form_components
-            sharp_row = view(sharp_eval[new_component], point, :)
-            for old_component in 1:num_form_components
-                scaling = inv_g_point[new_component, old_component]
-                old_row = view(form_eval[old_component], point, :)
-                if !iszero(scaling)
-                    sharp_row .+= scaling .* old_row
-                end
-            end
-        end
+    for new_component in 1:num_form_components, old_component in 1:num_form_components
+        weights_no = view(weights, :, new_component, old_component)
+        all(iszero, weights_no) && continue
+        # The form has expression rank 0, so its evaluations can be vectors or matrices with
+        # a single column. `vec` makes both match without copying.
+        _add_weighted!(
+            vec(sharp_eval[new_component]), vec(form_eval[old_component]), weights_no
+        )
     end
 
     return sharp_eval, form_indices

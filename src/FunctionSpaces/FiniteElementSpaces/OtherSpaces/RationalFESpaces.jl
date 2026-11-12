@@ -51,6 +51,12 @@ function get_basis_indices(space::RationalFESpace, element_id::Int, component_id
     return get_basis_indices(space, element_id)
 end
 
+function get_local_basis_indices(space::RationalFESpace, element_id::Int, component_id::Int)
+    _check_single_component_id(component_id)
+
+    return get_local_basis_indices(space.function_space, element_id, component_id)
+end
+
 function get_num_elements(space::RationalFESpace)
     return get_num_elements(space.function_space)
 end

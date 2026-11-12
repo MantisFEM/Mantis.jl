@@ -213,14 +213,12 @@ function evaluate(
     form_basis_eval, form_basis_indices = evaluate(get_form(form), element_idx, xi)
     TT = eltype(eltype(form_basis_eval))
     form_eval = Vector{Vector{TT}}(undef, n_form_components)
-    coefficients = get_coefficients(form)
+    element_coefficients = get_coefficients(form)[form_basis_indices[1]]
     for component_id in 1:n_form_components
-        form_eval[component_id] =
-            form_basis_eval[component_id] *
-            coefficients[form_basis_indices[component_id][1]]
+        form_eval[component_id] = form_basis_eval[component_id] * element_coefficients
     end
 
-    return form_eval, _field_indices(n_form_components)
+    return form_eval, [[1]]
 end
 
 function evaluate(
@@ -230,9 +228,6 @@ function evaluate(
 ) where {manifold_dim, form_rank}
     x = Geometry.evaluate(get_geometry(form), element_id, xi)
     evaluations = get_expression(form)(x)
-    n_form_components = get_num_components(
-        Val(get_dim(form, get_source_location(form))), Val(form_rank)
-    )
 
-    return evaluations, _field_indices(n_form_components)
+    return evaluations, [[1]]
 end

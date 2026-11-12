@@ -213,6 +213,10 @@ basis functions are active on an element. Concretely, it stores:
   indices of the basis functions whose ``c_o``-th component is non-zero on the element, and
   determines the order of the columns of the blocks ``\boldsymbol{E}_{c_i c_o}``. Each entry
   is a subset of `I`, and a basis function can be part of several components.
+- `J_c`: an `NTuple` with one entry per output component, computed from `I` and `I_c`. Entry
+  ``c_o`` holds the positions of the indices of `I_c[c_o]` in `I`, i.e.
+  `I[J_c[c_o]] == I_c[c_o]`. These are the columns in which the evaluation of component
+  ``c_o`` is stored.
 
 You can find the full details at [`FunctionSpaces.Indices`](@ref).
 
@@ -246,6 +250,7 @@ set of “getters”. Spaces that do not store an `ExtractionOperator` (such as
 | [`FunctionSpaces.get_extraction_coefficients(space, element_id)`](@ref) | the only block of a single-component space |
 | [`FunctionSpaces.get_basis_indices(space, element_id)`](@ref) | global index vector `I` for that element |
 | [`FunctionSpaces.get_basis_indices(space, element_id, component_id)`](@ref) | global index vector `I_c[component_id]` for that element |
+| [`FunctionSpaces.get_local_basis_indices(space, element_id, component_id)`](@ref) | local index vector `J_c[component_id]` for that element |
 | [`FunctionSpaces.get_num_basis(space)`](@ref) | total number of degrees of freedom |
 | [`FunctionSpaces.get_num_basis(space, element_id)`](@ref) | number of basis functions supported on an element |
 
@@ -257,19 +262,21 @@ dedicated methods without a component id instead.
 To evaluate the global basis on element `element_id` at a set of points `xi`, `Mantis`
 executes the following steps (see [`FunctionSpaces.evaluate`](@ref) for the details):
 
-- __Allocate__: For each output component ``c_o``, allocate a matrix with one column per
-  basis function in `get_basis_indices(space, element_id, c_o)`.
+- __Allocate__: For each output component ``c_o``, allocate a zero matrix with one column
+  per basis function in `get_basis_indices(space, element_id)`.
 - __Loop over blocks__: For each `(c_i, c_o)` in `get_block_pattern(space)`:
     - Evaluate the canonical basis ``\boldsymbol{B}_{c_i}`` on the reference element.
     - Add the matrix product ``\boldsymbol{B}_{c_i}\,\boldsymbol{E}_{c_i c_o}`` to the
-      evaluation of output component ``c_o``.
-- __Return__: The evaluated global bases per component. The corresponding global indices are
-  available through `get_basis_indices(space, element_id, c_o)`.
+      columns `get_local_basis_indices(space, element_id, c_o)` of the evaluation of output
+      component ``c_o``.
+- __Return__: The evaluated global bases per component. All components share the same
+  global indices, available through `get_basis_indices(space, element_id)`.
 
 This design keeps the canonical-basis evaluations element-agnostic (they are computed once
 on a canonical domain) while all element-specific information is encoded in the
-`ExtractionOperator` data structure. Moreover, each component only stores the evaluations of
-the basis functions that are non-zero in that component.
+`ExtractionOperator` data structure. Moreover, only the structurally non-zero blocks are
+stored, while the evaluations of all components share the same columns, which makes it
+straightforward to combine them.
 
 ### Example: inspecting the extraction operator
 
@@ -444,7 +451,8 @@ and those of the second component are
 FunctionSpaces.get_basis_indices(D, 1, 2)
 ```
 
-The evaluation of each component only contains the basis functions of that component:
+The evaluation of each component contains all the basis functions on the element, but is
+zero for the basis functions of the other component:
 
 ```@example ExtCoeffs
 D_eval = FunctionSpaces.evaluate(D, 1, Points.PointSet(LinRange(0, 1, 4)))

@@ -104,15 +104,27 @@ for element_id in 1:FunctionSpaces.get_num_elements(P_vector)
         )
         @test size(ex_coeffs, 2) == length(component_basis_indices[component_id])
         @test issubset(component_basis_indices[component_id], basis_indices)
+        local_indices = FunctionSpaces.get_local_basis_indices(
+            P_vector, element_id, component_id
+        )
+        @test basis_indices[local_indices] == component_basis_indices[component_id]
+        other_indices = setdiff(eachindex(basis_indices), local_indices)
         for der_order in eachindex(evaluations)
             for der_idx in eachindex(evaluations[der_order])
-                @test size(evaluations[der_order][der_idx][component_id]) == (
-                    Points.get_num_points(xi), length(component_basis_indices[component_id])
+                # All components are evaluated on all basis functions of the element, but
+                # are zero for the basis functions that do not have this component.
+                @test size(evaluations[der_order][der_idx][component_id]) ==
+                    (Points.get_num_points(xi), length(basis_indices))
+                @test all(
+                    iszero, evaluations[der_order][der_idx][component_id][:, other_indices]
                 )
             end
         end
-        # Only the basis functions with a non-zero component are stored.
-        @test all(col -> !all(iszero, col), eachcol(evaluations[1][1][component_id]))
+        # The basis functions of the component are non-zero.
+        @test all(
+            col -> !all(iszero, col),
+            eachcol(evaluations[1][1][component_id][:, local_indices]),
+        )
     end
     # Near the pole, (some) basis functions have both components non-zero.
     if element_id <= num_pole_elements

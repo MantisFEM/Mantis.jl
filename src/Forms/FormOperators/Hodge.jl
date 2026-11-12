@@ -116,12 +116,13 @@ end
 function _evaluate_hodge(
     form::AbstractForm{manifold_dim, 0, expression_rank},
     element_id::Int,
-    xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, expression_rank}
+    xi::Points.AbstractPoints{manifold_dim, T},
+) where {manifold_dim, expression_rank, T}
     _, sqrt_g = Geometry.metric(get_geometry(form), element_id, xi)
     form_eval, form_indices = evaluate(form, element_id, xi)
     # ⋆α₁⁰ = α₁⁰√det(gᵢⱼ) dξ₁∧…∧dξₙ.
-    hodge_eval = [form_eval[1] .* sqrt_g]
+    hodge_eval = [zeros(T, size(form_eval[1]))]
+    _add_weighted!(hodge_eval[1], form_eval[1], sqrt_g)
 
     return hodge_eval, form_indices
 end
@@ -130,12 +131,18 @@ end
 function _evaluate_hodge(
     form::AbstractForm{manifold_dim, manifold_dim, expression_rank},
     element_id::Int,
-    xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, expression_rank}
+    xi::Points.AbstractPoints{manifold_dim, T},
+) where {manifold_dim, expression_rank, T}
     _, sqrt_g = Geometry.metric(get_geometry(form), element_id, xi)
     form_eval, form_indices = evaluate(form, element_id, xi)
     # ⋆α₁ⁿdξ₁∧…∧dξₙ = α₁ⁿ(√det(gᵢⱼ))⁻¹.
-    hodge_eval = [form_eval[1] ./ sqrt_g]
+    inv_sqrt_g = Vector{T}(undef, length(sqrt_g))
+    for p in eachindex(inv_sqrt_g, sqrt_g)
+        inv_sqrt_g[p] = inv(sqrt_g[p])
+    end
+
+    hodge_eval = [zeros(T, size(form_eval[1]))]
+    _add_weighted!(hodge_eval[1], form_eval[1], inv_sqrt_g)
 
     return hodge_eval, form_indices
 end
@@ -182,22 +189,24 @@ _hodge_rows(::Val{manifold_dim}, ::Val{form_rank}) where {manifold_dim, form_ran
 )
 
 """
-    _hodge_signs(::Val{manifold_dim}, ::Val{form_rank}) where {manifold_dim, form_rank}
+    _hodge_signs(
+        ::Val{manifold_dim}, ::Val{form_rank}, T=Float64
+    ) where {manifold_dim, form_rank}
 
 Returns the sign of each component of the Hodge-⋆ of a `form_rank`-form with multiple
 components. See [`_hodge_rows`](@ref) for the details.
 
 # Returns
-- `::NTuple{binomial(manifold_dim, form_rank), Float64}`: The sign per component of ⋆α.
+- `::NTuple{binomial(manifold_dim, form_rank), T}`: The sign per component of ⋆α.
 """
 function _hodge_signs end
 
 # 1-forms in 2D.
 _hodge_rows(::Val{2}, ::Val{1}) = (2, 1)
-_hodge_signs(::Val{2}, ::Val{1}) = (-1.0, 1.0)
+_hodge_signs(::Val{2}, ::Val{1}, T=Float64) = (-one(T), one(T))
 # 1- and 2-forms in 3D.
 _hodge_rows(::Val{3}, ::Union{Val{1}, Val{2}}) = (1, 2, 3)
-_hodge_signs(::Val{3}, ::Union{Val{1}, Val{2}}) = (1.0, 1.0, 1.0)
+_hodge_signs(::Val{3}, ::Union{Val{1}, Val{2}}, T=Float64) = (one(T), one(T), one(T))
 
 """
     _hodge_metric_terms(
@@ -211,7 +220,7 @@ the components of its Hodge-⋆; see [`_hodge_rows`](@ref). These are
 
 # Returns
 - `M::Vector{<:AbstractMatrix}`: The (inverse) metric tensor per evaluation point.
-- `s::Vector{Float64}`: The scaling per evaluation point.
+- `s::AbstractVector`: The scaling per evaluation point.
 """
 function _hodge_metric_terms(
     geometry::Union{Geometry.AbstractGeometry{2}, Geometry.AbstractGeometry{3}},
@@ -235,71 +244,33 @@ end
 function _evaluate_hodge(
     form::AbstractForm{manifold_dim, form_rank, expression_rank},
     element_id::Int,
-    xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, form_rank, expression_rank}
+    xi::Points.AbstractPoints{manifold_dim, T},
+) where {manifold_dim, form_rank, expression_rank, T}
     form_eval, form_indices = evaluate(form, element_id, xi)
     geometry = get_geometry(form)
     rows = _hodge_rows(Val(manifold_dim), Val(form_rank))
-    signs = _hodge_signs(Val(manifold_dim), Val(form_rank))
+    signs = _hodge_signs(Val(manifold_dim), Val(form_rank), T)
     component_term, scaling_term = _hodge_metric_terms(
         geometry, Val(form_rank), element_id, xi
     )
-    num_components = binomial(manifold_dim, form_rank)
-    hodge_eval = Vector{Array{Float64, 1 + expression_rank}}(undef, num_components)
-    hodge_indices = Vector{Vector{Vector{Int}}}(undef, num_components)
-    combined_indices, column_maps = _combine_indices(
-        form_indices, 1:num_components, Val(expression_rank)
-    )
-    for component_id in 1:num_components
-        weights = _hodge_weights(
-            component_term,
-            scaling_term,
-            rows[component_id],
-            signs[component_id],
-            num_components,
-        )
-        hodge_eval[component_id] = _allocate_indices(get_num_points(xi), combined_indices)
-        for c in 1:num_components
-            _add_columns!(
-                hodge_eval[component_id], form_eval[c], column_maps[c], weights[c]
-            )
-        end
-        hodge_indices[component_id] = _tuple_to_vec_indices(combined_indices)
+    num_components = get_num_components(Val(manifold_dim), Val(form_rank))
+    num_points = get_num_points(xi)
+    static_rows = StaticArrays.SVector(rows)
+    static_signs = StaticArrays.SVector(signs)
+    # One pass over the points; `weights[:, cd, cs]` is the weight of source component
+    # `cs` in destination component `cd` of ★α, i.e. `signs[cd] * M[rows[cd], cs] * s`. 
+    # This makes walking the points contiguous.
+    weights = _point_weights(num_points, num_components, num_components, T) do p
+        return scaling_term[p] * (static_signs .* component_term[p][static_rows, :])
     end
 
-    return hodge_eval, hodge_indices
-end
-
-"""
-    _hodge_weights(
-        component_term::AbstractVector,
-        scaling_term::AbstractVector,
-        row::Int,
-        sign::Float64,
-        num_components::Int,
-    )
-
-Computes, for each component `c` of the input form, the point-wise weight
-`sign * component_term[p][row, c] * scaling_term[p]` with which it contributes to a component
-of its Hodge-⋆. The `component_term` and `scaling_term` are given by
-[`_hodge_metric_terms`](@ref), and the `row` and `sign` by [`_hodge_rows`](@ref) and
-[`_hodge_signs`](@ref).
-
-# Returns
-- `::Vector{Vector{Float64}}`: The weights per input component and per evaluation point.
-"""
-function _hodge_weights(
-    component_term::AbstractVector,
-    scaling_term::AbstractVector,
-    row::Int,
-    sign::Float64,
-    num_components::Int,
-)
-    weights = [Vector{Float64}(undef, length(scaling_term)) for _ in 1:num_components]
-    for c in 1:num_components, point_id in eachindex(scaling_term)
-        weights[c][point_id] =
-            sign * component_term[point_id][row, c] * scaling_term[point_id]
+    hodge_eval = [
+        _allocate_component_matrix(num_points, form_indices, Val(expression_rank), T) for
+        _ in 1:num_components
+    ]
+    for cs in axes(weights, 3), cd in axes(weights, 2)
+        _add_weighted!(hodge_eval[cd], form_eval[cs], view(weights, :, cd, cs))
     end
 
-    return weights
+    return hodge_eval, form_indices
 end
