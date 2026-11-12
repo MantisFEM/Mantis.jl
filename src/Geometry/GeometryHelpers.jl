@@ -162,35 +162,3 @@ function create_curvilinear_square(
 
     return MappedGeometry(unit_square, curved_mapping)
 end
-
-############################################################################################
-#                                         Mappings                                         #
-############################################################################################
-
-function affine_map(xi, A, b)
-    return xi * A + b
-end
-
-function affine_map(
-    xi::Points.AbstractPoints{manifold_dim}, A::Matrix, b::Vector
-) where {manifold_dim}
-    num_points = Points.get_num_points(xi)
-    mapped_dim = size(A, 1)
-    mapped_xi = ntuple(mapped_dim) do _
-        return zeros(Float64, num_points)
-    end
-
-    for (point_id, point) in enumerate(xi)
-        for j in axes(A, 2)
-            for i in axes(A, 1)
-                mapped_xi[i][point_id] += affine_map(point[j], A[i, j], 0.0)
-            end
-        end
-
-        for i in axes(b, 1)
-            mapped_xi[i][point_id] += b[i]
-        end
-    end
-
-    return mapped_xi
-end
