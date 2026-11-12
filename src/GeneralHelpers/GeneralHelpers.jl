@@ -131,7 +131,9 @@ function _get_derivative_idx(der_key::NTuple{manifold_dim, Int}) where {manifold
         return findfirst(==(1), der_key)::Int
     end
 
-    all_keys = integer_sums(s, Val(manifold_dim))
+    # STABILITY: We use the uncached version since this avoids a recursive `get!` call
+    # which the compiler does not optimize.
+    all_keys = _integer_sums(s, Val(manifold_dim))
     derivative_idx = findfirst(==(der_key), all_keys)
     if isnothing(derivative_idx)
         throw(ArgumentError("Derivative key $der_key is not valid!"))
