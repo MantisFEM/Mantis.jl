@@ -9,8 +9,10 @@ import Graphs
 import LinearAlgebra
 import Memoization
 import SparseArrays
+import StaticArrays
 import ToeplitzMatrices
 
+using ..Topology
 using ..Geometry
 using ..Points
 using ..GeneralHelpers
@@ -79,6 +81,7 @@ TensorProducts.get_num_objects(space::AbstractFunctionSpace) = get_num_basis(spa
 # Hierarchical module interface
 Hierarchical.get_num_objects(space::AbstractFunctionSpace) = get_num_basis(space)
 
+include("FEGeometry.jl")
 include("FiniteElementSpaces/FiniteElementSpaces.jl")
 
 include("Hierarchical/Hierarchical.jl")
