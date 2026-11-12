@@ -409,9 +409,8 @@ C0TP2_eval = FunctionSpaces.evaluate(C0TP2, test_elem_id, xi, 1)
 C0TP2_ind = FunctionSpaces.get_basis_indices(C0TP2, test_elem_id)
 
 # Verify that the evaluation of the sum space is the combination of the evaluations of the
-# component spaces per component. The answers are first computed for all basis functions of
-# the multi-component space on the element, and then restricted to the basis functions of
-# each component.
+# component spaces per component. The answers are computed for all basis functions of the
+# multi-component space on the element.
 n_nonzero_basis_mcmpC0 = FunctionSpaces.get_num_basis(mcmpC0, test_elem_id)
 n_nonzero_basis_C0TP1 = FunctionSpaces.get_num_basis(C0TP1, test_elem_id)
 n_nonzero_basis_C0TP2 = FunctionSpaces.get_num_basis(C0TP2, test_elem_id)
@@ -456,10 +455,10 @@ mcmpC0_ind_c2 = FunctionSpaces.get_basis_indices(mcmpC0, test_elem_id, 2)
 
 cols_c1 = indexin(mcmpC0_ind_c1, mcmpC0_ind)
 cols_c2 = indexin(mcmpC0_ind_c2, mcmpC0_ind)
-@test size(mcmpC0_eval[1][1][1]) == (num_points, length(mcmpC0_ind_c1))
-@test size(mcmpC0_eval[1][1][2]) == (num_points, length(mcmpC0_ind_c2))
-@test all(isapprox(mcmpC0_eval[1][1][1], answer_c1[:, cols_c1]; rtol=1e-14))
-@test all(isapprox(mcmpC0_eval[1][1][2], answer_c2[:, cols_c2]; rtol=1e-14))
+@test FunctionSpaces.get_local_basis_indices(mcmpC0, test_elem_id, 1) == cols_c1
+@test FunctionSpaces.get_local_basis_indices(mcmpC0, test_elem_id, 2) == cols_c2
+@test all(isapprox(mcmpC0_eval[1][1][1], answer_c1; rtol=1e-14))
+@test all(isapprox(mcmpC0_eval[1][1][2], answer_c2; rtol=1e-14))
 # No non-zero basis functions are left out.
 @test all(iszero, answer_c1[:, setdiff(eachindex(mcmpC0_ind), cols_c1)])
 @test all(iszero, answer_c2[:, setdiff(eachindex(mcmpC0_ind), cols_c2)])

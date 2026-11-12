@@ -127,10 +127,8 @@ function evaluate(
 ) where {manifold_dim, form_rank}
     fe_space = get_fe_space(get_form(form))
     form_evals = FunctionSpaces.evaluate(fe_space, element_id, xi, 0)[1][1]
-    form_indices = [
-        [FunctionSpaces.get_basis_indices(fe_space, element_id, component)] for
-        component in eachindex(form_evals)
-    ]
+    # All components share the same basis indices, and `expression_rank=1`.
+    form_indices = [FunctionSpaces.get_basis_indices(fe_space, element_id)]
 
     return form_evals, form_indices
 end

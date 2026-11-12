@@ -1,6 +1,8 @@
 """
     evaluate_pushforward(
-        vfield::Vector{Matrix{Float64}}, jacobian::AbstractVector, manifold_dim::Int
+        vfield::AbstractVector{<:AbstractMatrix},
+        jacobian::AbstractVector,
+        manifold_dim::Int,
     )
 
 Evaluate the pushforward of the vector field from the canonical to the physical domain.
@@ -8,31 +10,30 @@ Evaluate the pushforward of the vector field from the canonical to the physical 
 The pushforward is the action of the Jacobian of the field on the field itself.
 
 # Arguments
-- `vfield::Vector{Matrix{Float64}}`: A pointwise evaluated vector field.
+- `vfield::AbstractVector{<:AbstractMatrix}`: A pointwise evaluated vector field.
 - `jacobian::AbstractVector`: The Jacobian of the vector field evaluated at the same points
     as `vfield`. Each entry in the vector should contain the evaluated Jacobian at that
     point. This is also the default output of [`Geometry.jacobian`](@ref).
 - `manifold_dim::Int`: The dimension of the embedding manifold.
 
 # Returns
-- `::Vector{Matrix{Float64}}`: The evaluated pushforward of the vector field.
+- `::Vector{<:Matrix}`: The evaluated pushforward of the vector field, with the element
+    type of `vfield`.
 """
 function evaluate_pushforward(
-    vfield::Vector{Matrix{Float64}}, jacobian::AbstractVector, manifold_dim::Int
+    vfield::AbstractVector{<:AbstractMatrix}, jacobian::AbstractVector, manifold_dim::Int
 )
     image_dim = size(jacobian[1], 1)
     # Gᵢ: v ↦ Gᵢ(v) = Jᵢⱼvʲ
-    eval_dims = size(vfield[1])
-    evaluated_pushforward = [zeros(eval_dims) for _ in 1:image_dim]
-    for point in 1:eval_dims[1]
-        jacobian_point = jacobian[point]
-        for new_component in 1:image_dim
-            pushforward_row = view(evaluated_pushforward[new_component], point, :)
-            for old_component in 1:manifold_dim
-                old_row = view(vfield[old_component], point, :)
-                pushforward_row .+= jacobian_point[new_component, old_component] .* old_row
-            end
-        end
+    T = eltype(eltype(vfield))
+    evaluated_pushforward = [zeros(T, size(vfield[1])) for _ in 1:image_dim]
+    weights = _point_weights(p -> jacobian[p], length(jacobian), image_dim, manifold_dim, T)
+    for new_component in 1:image_dim, old_component in 1:manifold_dim
+        weights_no = view(weights, :, new_component, old_component)
+        all(iszero, weights_no) && continue
+        _add_weighted!(
+            evaluated_pushforward[new_component], vfield[old_component], weights_no
+        )
     end
 
     return evaluated_pushforward
@@ -58,8 +59,8 @@ field is defined in physical coordinates. See [`Sharp`](@ref) and
 - `evaluated_pushforward::Vector{Matrix{Float64}}`: Each component of the vector, stores the
     evaluated pushforward of the sharp of the 1-form. The size of each matrix is (number of
     evaluation points)x(number of basis functions).
-- `sharp_indices::Vector{Vector{Int}}`: Each component of the vector, stores the indices of
-    the evaluated basis functions.
+- `sharp_indices::Vector{Vector{Int}}`: The (dummy) indices of the sharp, see
+    [`Sharp`](@ref).
 """
 function evaluate_sharp_pushforward(
     form::AbstractForm{manifold_dim, 1, 0},
