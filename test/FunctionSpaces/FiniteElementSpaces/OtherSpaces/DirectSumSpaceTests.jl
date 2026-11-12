@@ -29,6 +29,7 @@ function test_direct_sum_evaluation(space, component_spaces, element_id, xi, nde
 
     offset = 0
     union_indices = Int[]
+    num_element_basis = FunctionSpaces.get_num_basis(space, element_id)
     for (component_id, component_space) in enumerate(component_spaces)
         component_eval = FunctionSpaces.evaluate(
             component_space, element_id, xi, nderivatives
@@ -39,14 +40,22 @@ function test_direct_sum_evaluation(space, component_spaces, element_id, xi, nde
             component_indices
         @test FunctionSpaces.get_num_basis(space, element_id, component_id) ==
             length(component_indices)
+        # The basis functions of each component come after those of the previous ones.
+        local_indices = FunctionSpaces.get_local_basis_indices(
+            space, element_id, component_id
+        )
+        @test local_indices ==
+            (length(union_indices) + 1):(length(union_indices) + length(component_indices))
+        other_indices = setdiff(1:num_element_basis, local_indices)
         for der_order in eachindex(space_eval)
             for der_idx in eachindex(space_eval[der_order])
-                @test size(space_eval[der_order][der_idx][component_id]) ==
-                    (Points.get_num_points(xi), length(component_indices))
                 @test isapprox(
-                    space_eval[der_order][der_idx][component_id],
+                    space_eval[der_order][der_idx][component_id][:, local_indices],
                     component_eval[der_order][der_idx][1];
                     rtol=1e-14,
+                )
+                @test all(
+                    iszero, space_eval[der_order][der_idx][component_id][:, other_indices]
                 )
             end
         end
@@ -178,7 +187,7 @@ test_direct_sum_space([0.0, 0.25, 0.5, 0.75, 1.0])
 test_direct_sum_space(LinRange(0.0, 1.0, 5))
 test_direct_sum_space([0.0, 0.2, 0.7, 1.0])
 
-# Example from issue #424: each component only stores its own basis functions.
+# Example from issue #424: each component is only non-zero on its own basis functions.
 B = FunctionSpaces.create_bspline_space((0.0,), (1.0,), (1,), (1,), (0,))
 D = FunctionSpaces.DirectSumSpace((B, B))
 xi = Points.TensorProductPoints((collect(LinRange(0.0, 1.0, 4)),))
@@ -187,9 +196,9 @@ B_expected = [1.0 0.0; 2 / 3 1 / 3; 1 / 3 2 / 3; 0.0 1.0]
 @test FunctionSpaces.get_basis_indices(D, 1) == [1, 2, 3, 4]
 @test FunctionSpaces.get_basis_indices(D, 1, 1) == [1, 2]
 @test FunctionSpaces.get_basis_indices(D, 1, 2) == [3, 4]
-@test size(D_eval[1][1][1]) == (4, 2)
-@test size(D_eval[1][1][2]) == (4, 2)
-@test isapprox(D_eval[1][1][1], B_expected; atol=1e-14)
-@test isapprox(D_eval[1][1][2], B_expected; atol=1e-14)
+@test FunctionSpaces.get_local_basis_indices(D, 1, 1) == 1:2
+@test FunctionSpaces.get_local_basis_indices(D, 1, 2) == 3:4
+@test isapprox(D_eval[1][1][1], [B_expected zeros(4, 2)]; atol=1e-14)
+@test isapprox(D_eval[1][1][2], [zeros(4, 2) B_expected]; atol=1e-14)
 
 end

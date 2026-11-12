@@ -98,6 +98,18 @@ function get_basis_indices(space::DirectSumSpace, element_id::Int, component_id:
            get_dof_offsets(space, component_id)
 end
 
+# The basis indices of the element are the concatenation of those of each component (see
+# `get_basis_indices`), so each component occupies a contiguous range of columns.
+function get_local_basis_indices(space::DirectSumSpace, element_id::Int, component_id::Int)
+    component_spaces = get_component_spaces(space)
+    offset = 0
+    for i in 1:(component_id - 1)
+        offset += get_num_basis(component_spaces[i], element_id)
+    end
+
+    return (offset + 1):(offset + get_num_basis(component_spaces[component_id], element_id))
+end
+
 function get_dof_offsets(space::DirectSumSpace)
     return space.basis_offsets
 end

@@ -178,13 +178,12 @@ function _evaluate_exterior_derivative(
     n_derivative_components = size(dspace, 1)
     T = eltype(eltype(dspace))
     d_form_eval = Vector{Vector{T}}(undef, n_derivative_components)
-    coefficients = get_coefficients(form)
+    element_coefficients = get_coefficients(form)[basis_indices[1]]
     for component_id in 1:n_derivative_components
-        d_form_eval[component_id] =
-            dspace[component_id] * coefficients[basis_indices[component_id][1]]
+        d_form_eval[component_id] = dspace[component_id] * element_coefficients
     end
 
-    return d_form_eval, _field_indices(n_derivative_components)
+    return d_form_eval, [[1]]
 end
 
 ############################################################################################
@@ -230,11 +229,10 @@ function _evaluate_exterior_derivative(
         end
     end
 
-    # The fe_space has only 1 component since this is a 0-form. The same basis indices are
-    # propagated to each component of the 1-form resulting from d, and the expression_rank
-    # is 1, so we wrap them in [].
-    fe_indices = FunctionSpaces.get_basis_indices(fe_space, element_id, 1)
-    form_indices = [[copy(fe_indices)] for _ in 1:manifold_dim]
+    # The fe_space has only 1 component since this is a 0-form, whose basis indices are
+    # shared by all components of the 1-form resulting from d. The expression_rank is 1, so
+    # we wrap them in [].
+    form_indices = [FunctionSpaces.get_basis_indices(fe_space, element_id)]
 
     return form_evals, form_indices
 end
@@ -242,10 +240,10 @@ end
 # Multi-component
 
 """
-    _d_terms(::Val{manifold_dim}, ::Val{form_rank}) where {manifold_dim, form_rank}
+    _d_terms(::Val{manifold_dim}, ::Val{form_rank}, T=Float64) where {manifold_dim, form_rank}
 
 Returns, for each component of the exterior derivative of a `form_rank`-form with multiple
-components, the terms `(component, direction, sign)` such that that component of dα is
+components, the terms `(component, direction, sign::T)` such that that component of dα is
 
 `∑ sign * ∂α_component/∂ξ_direction`.
 
@@ -261,34 +259,39 @@ d(α₁dξ₂∧dξ₃ + α₂dξ₃∧dξ₁ + α₃dξ₁∧dξ₂) = (∂α�
 Other combinations throw an `ArgumentError`.
 
 # Returns
-- `::NTuple{binomial(manifold_dim, form_rank + 1), NTuple{N, Tuple{Int, Int, Float64}}}`:
+- `::NTuple{binomial(manifold_dim, form_rank + 1), NTuple{N, Tuple{Int, Int, T}}}`:
     The terms per component of dα.
 """
-_d_terms(::Val{manifold_dim}, ::Val{form_rank}) where {manifold_dim, form_rank} = throw(
-    ArgumentError(
-        LazyString(
-            "Combination manifold_dim=",
-            manifold_dim,
-            " and form_rank=",
-            form_rank,
-            " not supported",
+_d_terms(::Val{manifold_dim}, ::Val{form_rank}, T=Float64) where {manifold_dim, form_rank} =
+    throw(
+        ArgumentError(
+            LazyString(
+                "Combination manifold_dim=",
+                manifold_dim,
+                " and form_rank=",
+                form_rank,
+                " not supported",
+            ),
         ),
-    ),
-)
+    )
 # 1-forms in 2D.
-_d_terms(::Val{2}, ::Val{1}) = (((2, 1, 1.0), (1, 2, -1.0)),)
+_d_terms(::Val{2}, ::Val{1}, T=Float64) = (((2, 1, one(T)), (1, 2, -one(T))),)
 # 1-forms in 3D.
-_d_terms(::Val{3}, ::Val{1}) =
-    (((3, 2, 1.0), (2, 3, -1.0)), ((1, 3, 1.0), (3, 1, -1.0)), ((2, 1, 1.0), (1, 2, -1.0)))
+_d_terms(::Val{3}, ::Val{1}, T=Float64) = (
+    ((3, 2, one(T)), (2, 3, -one(T))),
+    ((1, 3, one(T)), (3, 1, -one(T))),
+    ((2, 1, one(T)), (1, 2, -one(T))),
+)
 # 2-forms in 3D.
-_d_terms(::Val{3}, ::Val{2}) = (((1, 1, 1.0), (2, 2, 1.0), (3, 3, 1.0)),)
+_d_terms(::Val{3}, ::Val{2}, T=Float64) =
+    (((1, 1, one(T)), (2, 2, one(T)), (3, 3, one(T))),)
 
 function _evaluate_exterior_derivative(
     form_space::FormSpace{manifold_dim, form_rank},
     element_id::Int,
-    xi::Points.AbstractPoints{manifold_dim},
+    xi::Points.AbstractPoints{manifold_dim, T},
     pullback::FormPullback,
-) where {manifold_dim, form_rank}
+) where {manifold_dim, form_rank, T}
     # Evaluate derivatives and values of the FE space.
     fe_space = get_fe_space(form_space)
     fe_evals = FunctionSpaces.evaluate(fe_space, element_id, xi, 1)
@@ -305,44 +308,33 @@ function _evaluate_exterior_derivative(
     geometry = get_geometry(form_space, source)
     jacobian = Geometry.jacobian(geometry, element_id, xi)
 
-    # Convert the fe indices to form indices by wrapping each component in [] since
-    # FormSpace has `expression_rank=1`.
-    fe_indices = [
-        [FunctionSpaces.get_basis_indices(fe_space, element_id, component)] for
-        component in eachindex(fe_evals[1][1])
-    ]
+    # All components share the same basis indices, and FormSpace has `expression_rank=1`.
+    fe_indices = [FunctionSpaces.get_basis_indices(fe_space, element_id)]
 
     # Pullback each component before combining them into the final evaluation
-    T = eltype(eltype(eltype(eltype(fe_evals))))
     pb_derivatives = Vector{Vector{Matrix{T}}}(undef, length(fe_evals[2]))
-    form_indices = Vector{Vector{Vector{Int}}}()
+    form_indices = fe_indices
     for der_id in eachindex(fe_evals[2])
         pb_derivatives[der_id], form_indices = _pullback(
             fe_evals[2][der_id], fe_indices, jacobian, val_form_rank, nsc, ndc, Val(1), pbt
         )
     end
 
-    # Combine the right terms and basis indices, and assign them to the right columns of
-    # `d_eval`
-    terms = _d_terms(Val(manifold_dim), Val(form_rank))
+    # Combine the right terms into each component of `d_eval`.
+    terms = _d_terms(Val(manifold_dim), Val(form_rank), T)
     num_d_components = length(terms)
     d_eval = Vector{Matrix{T}}(undef, num_d_components)
-    d_indices = Vector{Vector{Vector{Int}}}(undef, num_d_components)
     for (d_component, d_component_terms) in enumerate(terms)
-        components = [c for (c, _, _) in d_component_terms]
-        combined_indices, column_maps = _combine_indices(form_indices, components, Val(1))
-        d_eval[d_component] = _allocate_indices(get_num_points(xi), combined_indices)
+        d_eval[d_component] = _allocate_component_matrix(
+            get_num_points(xi), form_indices, Val(1); T=T
+        )
         for (c, direction, sign) in d_component_terms
             der_idx = _first_derivative_idx(Val(manifold_dim), direction)
-            _add_columns!(
-                d_eval[d_component], pb_derivatives[der_idx][c], column_maps[c], sign
-            )
+            _add_weighted!(d_eval[d_component], pb_derivatives[der_idx][c], sign)
         end
-
-        d_indices[d_component] = _tuple_to_vec_indices(combined_indices)
     end
 
-    return d_eval, d_indices
+    return d_eval, form_indices
 end
 
 ############################################################################################
@@ -360,7 +352,7 @@ function _evaluate_exterior_derivative(
         zeros(eltype(form), n_evaluation_points, 1) for _ in 1:manifold_dim
     ]
 
-    return local_d_form_basis_eval, _field_indices(manifold_dim)
+    return local_d_form_basis_eval, [[1]]
 end
 
 #############################################################################################

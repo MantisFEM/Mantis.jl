@@ -12,6 +12,9 @@ Stores the global basis indices on a single element for an `ExtractionOperator`.
     `I_c[co]` lists the global basis functions whose `co`-th component is non-zero on the
     element. Each `I_c[co]` must be a subset of `I`. Note that a global basis function may
     appear in more than one `I_c[co]`.
+- `J_c::NTuple{num_output_components, Vector{Int}}`: Local (column) indices per output
+    component. `J_c[co][j]` is the position of `I_c[co][j]` in `I`, so that
+    `I[J_c[co]] == I_c[co]`. These are computed by the constructor.
 
 # Constructors
 - `Indices(I::TI, I_c::NTuple{num_output_components, TI})`: General constructor.
@@ -20,6 +23,7 @@ Stores the global basis indices on a single element for an `ExtractionOperator`.
 struct Indices{num_output_components, TI}
     I::TI
     I_c::NTuple{num_output_components, TI}
+    J_c::NTuple{num_output_components, Vector{Int}}
 
     function Indices(
         I::TI, I_c::NTuple{num_output_components, TI}
@@ -32,30 +36,49 @@ struct Indices{num_output_components, TI}
             throw(ArgumentError("The elements in `I` must be unique."))
         end
 
-        for co in 1:num_output_components
-            if !issubset(I_c[co], I)
-                throw(
-                    ArgumentError(
-                        LazyString(
-                            "The indices of output component ",
-                            co,
-                            " must be a subset of `I`.",
-                        ),
-                    ),
-                )
-            end
-        end
+        J_c = ntuple(co -> _get_local_indices(I, I_c[co], co), Val(num_output_components))
 
-        return new{num_output_components, TI}(I, I_c)
+        return new{num_output_components, TI}(I, I_c, J_c)
     end
 end
 
 Indices(I::TI) where {TI} = Indices(I, (I,))
 
+"""
+    _get_local_indices(I, I_c, component_id::Int)
+
+Returns the position in `I` of each index in `I_c`.
+
+# Exceptions
+- `ArgumentError`: If `I_c` is not a subset of `I`.
+"""
+function _get_local_indices(I, I_c, component_id::Int)
+    J = Vector{Int}(undef, length(I_c))
+    for (j, i) in enumerate(I_c)
+        k = findfirst(==(i), I)
+        if isnothing(k)
+            throw(
+                ArgumentError(
+                    LazyString(
+                        "The indices of output component ",
+                        component_id,
+                        " must be a subset of `I`.",
+                    ),
+                ),
+            )
+        end
+
+        J[j] = k
+    end
+
+    return J
+end
+
 get_num_components(::Indices{num_output_components, TI}) where {num_output_components, TI} =
     num_output_components
 get_basis_indices(indices::Indices) = indices.I
 get_basis_indices(indices::Indices, component_id::Int) = indices.I_c[component_id]
+get_local_basis_indices(indices::Indices, component_id::Int) = indices.J_c[component_id]
 
 """
     ExtractionOperator{
@@ -439,6 +462,9 @@ space.
 function get_extraction_coefficients(
     extraction_op::ExtractionOperator{1, 1}, element_id::Int
 )
+    # By using only we guarantee that there is only one extraction block, since this method
+    # has no `block_id` parameter.
+    # This is already guaranteed by the constructor, but better safe than sorry.
     return only(get_extraction_blocks(extraction_op, element_id))
 end
 
@@ -476,6 +502,14 @@ function get_basis_indices(
     extraction_op::ExtractionOperator, element_id::Int, component_id::Int
 )
     return get_basis_indices(_get_index_operator(extraction_op, element_id), component_id)
+end
+
+function get_local_basis_indices(
+    extraction_op::ExtractionOperator, element_id::Int, component_id::Int
+)
+    return get_local_basis_indices(
+        _get_index_operator(extraction_op, element_id), component_id
+    )
 end
 
 get_num_basis(extraction_op::ExtractionOperator) = extraction_op.num_basis

@@ -31,85 +31,6 @@ function evaluate(
     )
 end
 
-# 0-forms are not modified by the form pullback.
-function _pullback(
-    evaluations,
-    indices,
-    J,
-    ::Val{0},
-    ::Val{num_source_components},
-    ::Val{num_destination_components},
-    ::Val{expression_rank},
-    ::Type{PB},
-) where {
-    num_source_components,
-    num_destination_components,
-    expression_rank,
-    PB <: AbstractFormPullback,
-}
-    return evaluations, indices
-end
-
-# Each component of the pulled-back k-form is a point-wise linear combination of the source
-# components (weights given by the cofactor matrix). Since the source components can have
-# different basis indices, each destination component lives on the union of the indices of
-# the source components that contribute to it.
-function _pullback(
-    evaluations,
-    indices,
-    J,
-    ::Val{form_rank},
-    ::Val{num_source_components},
-    ::Val{num_destination_components},
-    ::Val{expression_rank},
-    ::Type{PB},
-) where {
-    form_rank,
-    num_source_components,
-    num_destination_components,
-    expression_rank,
-    PB <: AbstractFormPullback,
-}
-    # Only combine the source components with a non-zero contribution, so that, e.g.,
-    # diagonal jacobians (Parametric -> Canonical) keep the indices of each component.
-    uses = zeros(Bool, num_destination_components, num_source_components)
-    for p in eachindex(J)
-        C = _cofactor_matrix(J[p], Val(form_rank))
-        for j in 1:num_destination_components, i in 1:num_source_components
-            uses[j, i] |= !iszero(C[j, i])
-        end
-    end
-
-    T = eltype(eltype(evaluations))
-    num_points = length(J)
-    pb_evals = Vector{Array{T, 1 + expression_rank}}(undef, num_destination_components)
-    pb_indices = Vector{Vector{Vector{Int}}}(undef, num_destination_components)
-    column_maps = Vector{Vector{NTuple{expression_rank, Vector{Int}}}}(
-        undef, num_destination_components
-    )
-    for j in 1:num_destination_components
-        components = [i for i in 1:num_source_components if uses[j, i]]
-        combined_indices, column_maps[j] = _combine_indices(
-            indices, components, Val(expression_rank)
-        )
-        pb_evals[j] = _allocate_indices(num_points, combined_indices; T=T)
-        pb_indices[j] = _tuple_to_vec_indices(combined_indices)
-    end
-
-    for p in eachindex(J)
-        C = _cofactor_matrix(J[p], Val(form_rank))
-        for j in 1:num_destination_components, i in 1:num_source_components
-            uses[j, i] || continue
-            column_map = column_maps[j][i]
-            local_basis = map(e -> 1:length(e), column_map)
-            view(pb_evals[j], p, column_map...) .+=
-                C[j, i] .* view(evaluations[i], p, local_basis...)
-        end
-    end
-
-    return pb_evals, pb_indices
-end
-
 ############################################################################################
 #                               Differential form pullbacks                                #
 ############################################################################################
@@ -252,9 +173,11 @@ function _cofactor_matrix(
 ) where {image_dim, manifold_dim}
     return StaticArrays.SMatrix{manifold_dim, image_dim}(StaticArrays.transpose(J))
 end
+
 function _cofactor_matrix(J::StaticArrays.SMatrix{2, 2}, ::Val{2})
     return StaticArrays.SMatrix{1, 1}(J[1, 1] * J[2, 2] - J[1, 2] * J[2, 1])
 end
+
 function _cofactor_matrix(J::StaticArrays.SMatrix{3, 2}, ::Val{2})
     return StaticArrays.SMatrix{1, 3}(
         J[2, 1] * J[3, 2] - J[2, 2] * J[3, 1],
@@ -262,6 +185,7 @@ function _cofactor_matrix(J::StaticArrays.SMatrix{3, 2}, ::Val{2})
         J[1, 1] * J[2, 2] - J[1, 2] * J[2, 1],
     )
 end
+
 function _cofactor_matrix(J::StaticArrays.SMatrix{3, 3}, ::Val{2})
     # SMatrix is created per column. CofactorMatrix[j,i] is for output component j and
     # input component i.
@@ -277,8 +201,75 @@ function _cofactor_matrix(J::StaticArrays.SMatrix{3, 3}, ::Val{2})
         J[1, 1] * J[2, 2] - J[1, 2] * J[2, 1],
     )
 end
+
 function _cofactor_matrix(J::StaticArrays.SMatrix{3, 3}, ::Val{3})
     return StaticArrays.SMatrix{1, 1}(StaticArrays.det(J))
+end
+
+# 0-forms are not modified by the form pullback.
+function _pullback(
+    evaluations,
+    indices,
+    J,
+    ::Val{0},
+    ::Val{num_source_components},
+    ::Val{num_destination_components},
+    ::Val{expression_rank},
+    ::Type{PB},
+) where {
+    num_source_components,
+    num_destination_components,
+    expression_rank,
+    PB <: AbstractFormPullback,
+}
+    return evaluations, indices
+end
+
+# Each component of the pulled-back k-form is a point-wise linear combination of the source
+# components (weights given by the cofactor matrix). All components share the same basis
+# indices, so these are unchanged.
+function _pullback(
+    evaluations,
+    indices,
+    J,
+    ::Val{form_rank},
+    ::Val{num_source_components},
+    ::Val{num_destination_components},
+    ::Val{expression_rank},
+    ::Type{PB},
+) where {
+    form_rank,
+    num_source_components,
+    num_destination_components,
+    expression_rank,
+    PB <: AbstractFormPullback,
+}
+    T = eltype(eltype(evaluations))
+    num_points = length(J)
+    # One pass over the points; `weights[:, j, i]` are the cofactors of output component `j`
+    # and input component `i`.
+    weights = _point_weights(
+        p -> _cofactor_matrix(J[p], Val(form_rank)),
+        num_points,
+        num_destination_components,
+        num_source_components,
+        T,
+    )
+    pb_evals = Vector{Array{T, 1 + expression_rank}}(undef, num_destination_components)
+    for j in 1:num_destination_components
+        pb_evals[j] = _allocate_component_matrix(
+            num_points, indices, Val(expression_rank); T=T
+        )
+        for i in 1:num_source_components
+            weights_ji = view(weights, :, j, i)
+            # Skip source components that do not contribute, e.g. the off-diagonal terms of
+            # diagonal jacobians (Parametric -> Canonical).
+            all(iszero, weights_ji) && continue
+            _add_weighted!(pb_evals[j], evaluations[i], weights_ji)
+        end
+    end
+
+    return pb_evals, indices
 end
 
 ############################################################################################

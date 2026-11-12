@@ -167,15 +167,15 @@ function _evaluate_codifferential(
     end
 
     T = eltype(evals[1])
-    coefficients = get_coefficients(form)
+    element_coefficients = get_coefficients(form)[indices[1]]
     n_derivative_components = size(evals, 1) # == binomial(manifold_dim, form_rank + 1).
 
     d_form_eval = Vector{Vector{T}}(undef, n_derivative_components)
     for component_id in eachindex(d_form_eval)
-        d_form_eval[component_id] = evals[component_id] * coefficients[indices[1][1]]
+        d_form_eval[component_id] = evals[component_id] * element_coefficients
     end
 
-    return d_form_eval, _field_indices(n_derivative_components)
+    return d_form_eval, [[1]]
 end
 
 function _evaluate_codifferential(
@@ -188,15 +188,15 @@ function _evaluate_codifferential(
     evals, indices = _evaluate_codifferential(d(get_form(field)), element_id, xi)
 
     T = eltype(evals[1])
-    coefficients = get_coefficients(field)
+    element_coefficients = get_coefficients(field)[indices[1]]
     n_derivative_components = size(evals, 1) # == binomial(manifold_dim, form_rank + 1).
 
     d_form_eval = Vector{Vector{T}}(undef, n_derivative_components)
     for component_id in eachindex(d_form_eval)
-        d_form_eval[component_id] = evals[component_id] * coefficients[indices[1][1]]
+        d_form_eval[component_id] = evals[component_id] * element_coefficients
     end
 
-    return d_form_eval, _field_indices(n_derivative_components)
+    return d_form_eval, [[1]]
 end
 
 function _evaluate_codifferential(
@@ -212,15 +212,15 @@ function _evaluate_codifferential(
     evals, indices = _evaluate_codifferential(d(space), element_id, xi)
 
     T = eltype(evals[1])
-    coefficients = get_coefficients(field)
+    element_coefficients = get_coefficients(field)[indices[1]]
     n_derivative_components = size(evals, 1) # == binomial(manifold_dim, form_rank + 1).
 
     d_form_eval = Vector{Vector{T}}(undef, n_derivative_components)
     for component_id in eachindex(d_form_eval)
-        d_form_eval[component_id] = evals[component_id] * coefficients[indices[1][1]]
+        d_form_eval[component_id] = evals[component_id] * element_coefficients
     end
 
-    return d_form_eval, _field_indices(n_derivative_components)
+    return d_form_eval, [[1]]
 end
 
 ############################################################################################
@@ -263,10 +263,8 @@ function _pullback_one_form_and_derivatives(
 
     fe_space = get_fe_space(form_space)
     fe_evals = FunctionSpaces.evaluate(fe_space, element_id, xi, 1)
-    fe_indices = [
-        [FunctionSpaces.get_basis_indices(fe_space, element_id, component)] for
-        component in eachindex(fe_evals[1][1])
-    ]
+    # All components share the same basis indices, and FormSpace has `expression_rank=1`.
+    fe_indices = [FunctionSpaces.get_basis_indices(fe_space, element_id)]
 
     # source of the pullback = destination of original form
     dest = get_source_location(pullback)
@@ -299,35 +297,35 @@ function _pullback_one_form_and_derivatives(
 end
 
 """
-    _combine_codifferential_terms(terms, form_indices, num_points::Int)
+    _combine_codifferential_terms(
+        terms::Tuple, weights::AbstractArray{T, 3}, form_indices, num_points::Int
+    ) where {T}
 
 Combines the components of a 1-form (and of its derivatives) into the single component of
-its codifferential, on the union of the indices of the components.
+its codifferential, by summing the weighted evaluations of the components.
 
 # Arguments
-- `terms`: Iterable of `(evaluations, weights)`, where `evaluations[c]` is the evaluation of
-    component `c` and `weights[c]` its weight per evaluation point.
-- `form_indices::Vector{Vector{Vector{Int}}}`: The indices of each component.
+- `terms::Tuple`: The evaluations of each term, where `terms[t][c]` is the evaluation of
+    component `c` of term `t` (e.g. the 1-form or one of its derivatives).
+- `weights::AbstractArray{T, 3}`: The weights, where `weights[p, c, t]` is the weight of
+    component `c` of term `t` at evaluation point `p`.
+- `form_indices::Vector{<:AbstractVector{Int}}`: The indices of the 1-form, shared by all
+    its components.
 - `num_points::Int`: The number of evaluation points.
 
 # Returns
-- `::Vector{Matrix{Float64}}`: The (single component) evaluation of the codifferential.
-- `::Vector{Vector{Vector{Int}}}`: Its indices.
+- `::Vector{Matrix{T}}`: The (single component) evaluation of the codifferential.
+- `::Vector{<:AbstractVector{Int}}`: Its indices, which are `form_indices`.
 """
-function _combine_codifferential_terms(terms, form_indices, num_points::Int)
-    combined_indices, column_maps = _combine_indices(
-        form_indices, eachindex(form_indices), Val(1)
-    )
-    codiff_eval = _allocate_indices(num_points, combined_indices)
-    for (evaluations, weights) in terms
-        for component in eachindex(evaluations)
-            _add_columns!(
-                codiff_eval, evaluations[component], column_maps[component], weights[component]
-            )
-        end
+function _combine_codifferential_terms(
+    terms::Tuple, weights::AbstractArray{T, 3}, form_indices, num_points::Int
+) where {T}
+    codiff_eval = _allocate_component_matrix(num_points, form_indices, Val(1); T=T)
+    for (t, evaluations) in enumerate(terms), c in eachindex(evaluations)
+        _add_weighted!(codiff_eval, evaluations[c], view(weights, :, c, t))
     end
 
-    return [codiff_eval], [_tuple_to_vec_indices(combined_indices)]
+    return [codiff_eval], form_indices
 end
 
 # 1D 1-forms.
@@ -338,9 +336,9 @@ end
 function _evaluate_codifferential(
     form_space::FormSpace{1, 1},
     element_id::Int,
-    xi::Points.AbstractPoints{1},
+    xi::Points.AbstractPoints{1, T},
     pullback::FormPullback,
-)
+) where {T}
     α, (∂ᵤα,), form_indices = _pullback_one_form_and_derivatives(
         form_space, element_id, xi, pullback
     )
@@ -353,27 +351,29 @@ function _evaluate_codifferential(
     # *d*α¹ = (1/sqrt(det(g))) * (α¹ d/dx(1/sqrt(det(g))) + (1/sqrt(det(g)))d/dx(α¹))
     # Note that d/dx(1/sqrt(det(g))) = - (d/dx(sqrt(g)))/(sqrt(g)^2)
     # sign: (-1)^{n(k+1)+1}, n = manifold_dim, k = form_rank. 1-forms -> always -1.
-    sign = -1.0
-    w_α = [[-sign * dsqrt_g_du[i] / sqrt_g[i]^3 for i in eachindex(sqrt_g)]]
-    w_∂ᵤα = [[sign / sqrt_g[i]^2 for i in eachindex(sqrt_g)]]
+    sign = -one(T)
+    num_points = Points.get_num_points(xi)
+    # weights[p, component, term], with terms (α, ∂ᵤα).
+    weights = Array{T, 3}(undef, num_points, 1, 2)
+    for i in 1:num_points
+        weights[i, 1, 1] = -sign * dsqrt_g_du[i] / sqrt_g[i]^3
+        weights[i, 1, 2] = sign / sqrt_g[i]^2
+    end
 
-    return _combine_codifferential_terms(
-        ((α, w_α), (∂ᵤα, w_∂ᵤα)), form_indices, Points.get_num_points(xi)
-    )
+    return _combine_codifferential_terms((α, ∂ᵤα), weights, form_indices, num_points)
 end
 
 # 1D 1-forms where the 1-form is the exterior derivative of a 0-form (Laplacian).
 function _evaluate_codifferential(
     form_space::ExteriorDerivative{1, 1, 1, Canonical, F},
     element_id::Int,
-    xi::Points.AbstractPoints{1},
-) where {F <: FormPullback}
+    xi::Points.AbstractPoints{1, T},
+) where {F <: FormPullback, T}
     # Evaluate derivatives of the basis functions. We need derivatives up to order 2. Since
     # we are evaluating the laplacian of 0-forms, we do not have to scale the derivatives.
     fe_space = get_fe_space(form_space)
     fem_evals = FunctionSpaces.evaluate(fe_space, element_id, xi, 2)
-    form_basis_indices = FunctionSpaces.get_basis_indices(fe_space, element_id, 1)
-    T = eltype(fem_evals[1][1][1])
+    form_basis_indices = FunctionSpaces.get_basis_indices(fe_space, element_id)
     n_basis_functions = length(form_basis_indices)
     n_evaluation_points = Points.get_num_points(xi)
     # Preallocate memory for output array
@@ -405,7 +405,7 @@ function _evaluate_codifferential(
         end
     end
 
-    return codiff_eval, [[form_basis_indices]]
+    return codiff_eval, [form_basis_indices]
 end
 
 # 2D 1-forms.
@@ -414,9 +414,9 @@ end
 function _evaluate_codifferential(
     form_space::FormSpace{2, 1},
     element_id::Int,
-    xi::Points.AbstractPoints{2},
+    xi::Points.AbstractPoints{2, T},
     pullback::FormPullback,
-)
+) where {T}
     α, (∂ᵤα, ∂ᵥα), form_indices = _pullback_one_form_and_derivatives(
         form_space, element_id, xi, pullback
     )
@@ -428,24 +428,23 @@ function _evaluate_codifferential(
     # α^1 = α¹ du + α² dv
     # d*α¹ = β⁰ = sign * (∂ᵢ(gⁱʲ αⱼ) + gⁱʲ αⱼ ∂ᵢ sqrt(g) / sqrt(g))
     # sign: (-1)^{n(k+1)+1}, n = manifold_dim, k = form_rank. 1-forms -> always -1.
-    sign = -1.0
-    points = eachindex(sqrt_g)
-    w_α = [
-        [
+    sign = -one(T)
+    num_points = Points.get_num_points(xi)
+    # weights[p, component, term], with terms (α, ∂ᵤα, ∂ᵥα).
+    weights = Array{T, 3}(undef, num_points, 2, 3)
+    for i in 1:num_points, c in 1:2
+        weights[i, c, 1] =
             sign * (
                 dinv_g_du[i][1, c] +
                 dinv_g_dv[i][2, c] +
                 (inv_g[i][1, c] * dsqrt_g_du[i] + inv_g[i][2, c] * dsqrt_g_dv[i]) /
                 sqrt_g[i]
-            ) for i in points
-        ] for c in 1:2
-    ]
-    w_∂ᵤα = [[sign * inv_g[i][1, c] for i in points] for c in 1:2]
-    w_∂ᵥα = [[sign * inv_g[i][2, c] for i in points] for c in 1:2]
+            )
+        weights[i, c, 2] = sign * inv_g[i][1, c]
+        weights[i, c, 3] = sign * inv_g[i][2, c]
+    end
 
-    return _combine_codifferential_terms(
-        ((α, w_α), (∂ᵤα, w_∂ᵤα), (∂ᵥα, w_∂ᵥα)), form_indices, Points.get_num_points(xi)
-    )
+    return _combine_codifferential_terms((α, ∂ᵤα, ∂ᵥα), weights, form_indices, num_points)
 end
 
 # Specialised version for the exterior derivative of 0-forms to 1-forms in 2D.
@@ -453,15 +452,14 @@ end
 function _evaluate_codifferential(
     form_space::ExteriorDerivative{2, 1, 1, Canonical, F},
     element_id::Int,
-    xi::Points.AbstractPoints{2},
-) where {F <: FormPullback}
+    xi::Points.AbstractPoints{2, T},
+) where {F <: FormPullback, T}
     # Evaluate derivatives of the basis functions. We need derivatives up to order 2. Since
     # we are evaluating the laplacian of 0-forms, the basis functions we do not have to
     # scale the derivatives.
     fe_space = get_fe_space(form_space)
     fem_evals = FunctionSpaces.evaluate(fe_space, element_id, xi, 2)
-    form_basis_indices = FunctionSpaces.get_basis_indices(fe_space, element_id, 1)
-    T = eltype(fem_evals[1][1][1])
+    form_basis_indices = FunctionSpaces.get_basis_indices(fe_space, element_id)
     n_basis_functions = length(form_basis_indices)
     n_evaluation_points = Points.get_num_points(xi)
     # Preallocate memory for output array
@@ -504,5 +502,5 @@ function _evaluate_codifferential(
         end
     end
 
-    return codiff_eval, [[form_basis_indices]]
+    return codiff_eval, [form_basis_indices]
 end

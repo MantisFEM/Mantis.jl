@@ -784,138 +784,39 @@ function trace_basis_idxs(
     return basis_idxs
 end
 
-############################################################################################
-#                                    Component mixing                                      #
-############################################################################################
-
-# The components of a form evaluation can each have their own set of (global) basis indices,
+# All components of a form evaluation share the same (global) basis indices per expression,
 # see [`evaluate`](@ref). Operators that combine several components into a single output
-# component (e.g. `d`, `★`, `∧`) evaluate that output component on the union of the indices
-# of the combined components, and add the contribution of each component to the matching
-# columns. The helpers below implement this.
+# component (e.g. `d`, `★`, `∧`) can therefore simply add the (weighted) evaluations of the
+# combined components. The helpers below implement this.
 
 """
-    _field_indices(num_components::Int)
-
-Returns the (dummy) indices of an expression with expression rank 0 that has
-`num_components` components.
-
-# Returns
-- `::Vector{Vector{Vector{Int}}}`: `[[1]]` for each component.
-
-# Examples
-```jldoctest
-using Mantis
-
-Mantis.Forms._field_indices(2)
-
-# output
-
-2-element Vector{Vector{Vector{Int64}}}:
- [[1]]
- [[1]]
-```
-"""
-_field_indices(num_components::Int) = [[[1]] for _ in 1:num_components]
-
-"""
-    _combine_indices(
-        indices::AbstractVector{<:AbstractVector{<:AbstractVector{Int}}},
-        components::AbstractVector{Int},
-        ::Val{expression_rank},
+    _allocate_component_matrix(
+        num_points::Int,
+        indices::AbstractVector{<:AbstractVector{Int}},
+        ::Val{expression_rank};
+        T=Float64,
     ) where {expression_rank}
 
-Combines the indices of the given `components` of a form evaluation, per expression.
+Allocates a zero array to store the evaluation of a component of an expression with the
+given indices.
 
 # Arguments
-- `indices::AbstractVector{<:AbstractVector{<:AbstractVector{Int}}}`: The indices of a form evaluation, where
-    `indices[c][e]` are the global basis indices of expression `e` of component `c`. See
-    [`evaluate`](@ref).
-- `components::AbstractVector{Int}`: The ids of the components to combine.
-- `::Val{expression_rank}`: The number of expressions to combine. Should be constructed from
-    a type parameter, so that it is known at compile time.
-
-# Returns
-- `combined_indices::NTuple{expression_rank, Vector{Int}}`: For each expression, the sorted
-    union of the indices of the combined components.
-- `column_maps::Vector{NTuple{expression_rank, Vector{Int}}}`: For each component of
-    `indices` (not only the combined ones), and for each expression, the position in
-    `combined_indices` of each of the component's indices. The maps of components that are
-    not combined are empty.
-
-# Examples
-Two components with expression rank 1, sharing the basis function `5`:
-```jldoctest
-using Mantis
-
-indices = [[[3, 5, 7]], [[5, 8]]]
-Mantis.Forms._combine_indices(indices, [1, 2], Val(1))
-
-# output
-
-(([3, 5, 7, 8],), [([1, 2, 3],), ([2, 4],)])
-```
-
-Only combining the second component leaves the map of the first one empty:
-```jldoctest
-using Mantis
-
-indices = [[[3, 5, 7]], [[5, 8]]]
-Mantis.Forms._combine_indices(indices, [2], Val(1))
-
-# output
-
-(([5, 8],), [(Int64[],), ([1, 2],)])
-```
-"""
-function _combine_indices(
-    indices::AbstractVector{<:AbstractVector{<:AbstractVector{Int}}},
-    components::AbstractVector{Int},
-    ::Val{expression_rank},
-) where {expression_rank}
-    # Sorting gives a canonical order, so equal sets give equal vectors, and allows the
-    # column maps to be found by binary search (which is what `searchsortedfirst` usually
-    # does).
-    # This has the benefit of avoiding `find` which would return `Union{Nothing, Int}`,
-    # allowing us to use `searchsortedfirst` which always returns an `Int`.
-    combined_indices = ntuple(Val(expression_rank)) do expression_id
-        expression_indices = Int[]
-        for component_id in components
-            append!(expression_indices, indices[component_id][expression_id])
-        end
-
-        return sort!(unique!(expression_indices))
-    end
-
-    column_maps = [ntuple(_ -> Int[], Val(expression_rank)) for _ in eachindex(indices)]
-    for component_id in components
-        column_maps[component_id] = ntuple(Val(expression_rank)) do expression_id
-            return [
-                searchsortedfirst(combined_indices[expression_id], index) for
-                index in indices[component_id][expression_id]
-            ]
-        end
-    end
-
-    return combined_indices, column_maps
-end
-
-"""
-    _allocate_indices(
-        num_points::Int, indices::NTuple{expression_rank, Vector{Int}}; T=Float64
-    ) where {expression_rank}
-
-Allocates a zero array to store the evaluation of a component with the given indices.
+- `num_points::Int`: The number of evaluation points.
+- `indices::AbstractVector{<:AbstractVector{Int}}`: The indices of the expression, per
+    expression. See [`evaluate`](@ref).
+- `::Val{expression_rank}`: The expression rank. Should be constructed from a type
+    parameter, so that it is known at compile time. For expression rank 0, the (dummy)
+    `indices` are ignored.
 
 # Returns
 - `::Array{T, 1 + expression_rank}`: Zero array of size
-    `(num_points, length.(indices)...)`.
+    `(num_points, length.(indices[1:expression_rank])...)`.
 
 # Examples
 ```jldoctest
 using Mantis
 
-Mantis.Forms._allocate_indices(2, ([3, 5, 7, 8],))
+Mantis.Forms._allocate_component_matrix(2, [[3, 5, 7, 8]], Val(1))
 
 # output
 
@@ -924,179 +825,203 @@ Mantis.Forms._allocate_indices(2, ([3, 5, 7, 8],))
  0.0  0.0  0.0  0.0
 ```
 """
-function _allocate_indices(
-    num_points::Int, indices::NTuple{expression_rank, Vector{Int}}; T=Float64
+function _allocate_component_matrix(
+    num_points::Int,
+    indices::AbstractVector{<:AbstractVector{Int}},
+    ::Val{expression_rank};
+    T=Float64,
 ) where {expression_rank}
-    return zeros(T, num_points, map(length, indices)...)
-end
-
-"""
-    _tuple_to_vec_indices(
-        combined_indices::NTuple{expression_rank, Vector{Int}}
-    ) where {expression_rank}
-
-Converts the combined indices of a component to the per-expression indices format of
-[`evaluate`](@ref). Expressions of rank 0 get the dummy indices `[[1]]`.
-
-# Examples
-```jldoctest
-using Mantis
-
-Mantis.Forms._tuple_to_vec_indices(([3, 5, 7, 8],))
-
-# output
-
-1-element Vector{Vector{Int64}}:
- [3, 5, 7, 8]
-```
-
-```jldoctest
-using Mantis
-
-Mantis.Forms._tuple_to_vec_indices(())
-
-# output
-
-1-element Vector{Vector{Int64}}:
- [1]
-```
-"""
-function _tuple_to_vec_indices(
-    combined_indices::NTuple{expression_rank, Vector{Int}}
-) where {expression_rank}
-    if iszero(expression_rank)
-        return [[1]]
-    end
-
-    return collect(combined_indices)
-end
-
-_get_weight(weight::Number, ::Int) = weight
-_get_weight(weights::AbstractVector, point_id::Int) = weights[point_id]
-
-"""
-    _add_columns!(
-        out::AbstractArray{T},
-        values::AbstractArray{T},
-        column_maps::NTuple{expression_rank, Vector{Int}},
-        weights,
-    ) where {T, expression_rank}
-
-Adds the evaluation `values` of a single component, scaled per point by `weights`, to the
-columns of `out` given by `column_maps`, i.e.
-`out[p, column_maps[1][j₁], …] += weights[p] * values[p, j₁, …]`.
-
-# Arguments
-- `out::AbstractArray{T}`: Array of the combined evaluation. Modified in-place.
-- `values::AbstractArray{T}`: Evaluation of the component to add.
-- `column_maps::NTuple{expression_rank, Vector{Int}}`: Column map of the component per
-    expression, see [`_combine_indices`](@ref).
-- `weights`: Either a number, or a vector with one weight per evaluation point.
-
-# Returns
-- `out::AbstractArray{T}`.
-
-# Examples
-Computes `α₁ - α₂` on the combined indices `[3, 5, 7, 8]`, where `α₁` has the indices
-`[3, 5, 7]` and `α₂` has the indices `[5, 8]` (see [`_combine_indices`](@ref)):
-```jldoctest
-using Mantis
-
-out = zeros(1, 4)
-Mantis.Forms._add_columns!(out, [1.0 2.0 3.0], ([1, 2, 3],), 1.0)
-Mantis.Forms._add_columns!(out, [10.0 20.0], ([2, 4],), -1.0)
-
-# output
-
-1×4 Matrix{Float64}:
- 1.0  -8.0  3.0  -20.0
-```
-"""
-function _add_columns!(
-    out::AbstractArray{T},
-    values::AbstractArray{T},
-    column_maps::NTuple{expression_rank, Vector{Int}},
-    weights,
-) where {T, expression_rank}
-    local_basis = map(e -> 1:length(e), column_maps)
-    for (point, O) in enumerate(eachslice(out; dims=1))
-        w = _get_weight(weights, point)
-        view(O, column_maps...) .+= w .* view(values, point, local_basis...)
-    end
-
-    return out
+    return zeros(T, num_points, ntuple(e -> length(indices[e]), Val(expression_rank))...)
 end
 
 """
     _add_outer_product!(
         out::AbstractArray{T},
-        values_1::AbstractArray{T},
-        column_maps_1::NTuple{expression_rank_1, Vector{Int}},
-        values_2::AbstractArray{T},
-        column_maps_2::NTuple{expression_rank_2, Vector{Int}},
-        weights,
-    ) where {T, expression_rank_1, expression_rank_2}
+        values_1::AbstractArray{T, num_dims_1},
+        values_2::AbstractArray{T, num_dims_2},
+        weight,
+        ::Val{expression_rank_1},
+        ::Val{expression_rank_2},
+    ) where {T, num_dims_1, num_dims_2, expression_rank_1, expression_rank_2}
 
-Adds the (outer) product of the evaluations of two components, scaled per point by
-`weights`, to the columns of `out` given by the column maps, i.e.
-`out[p, map₁(j₁)…, map₂(j₂)…] += weights[p] * values_1[p, j₁…] * values_2[p, j₂…]`.
+Adds the point-wise (outer) product of the evaluations of two components, scaled by
+`weight`, to `out`, i.e. `out[p, j₁…, j₂…] += weight * values_1[p, j₁…] * values_2[p, j₂…]`.
 
 # Arguments
-- `out::AbstractArray{T}`: Array of the combined evaluation. Modified in-place.
+- `out::AbstractArray{T}`: Array of size `(num_points, size(values_1)[2:end]...,
+    size(values_2)[2:end]...)`. Modified in-place.
 - `values_1::AbstractArray{T}`, `values_2::AbstractArray{T}`: Evaluations of the components
-    to multiply.
-- `column_maps_1::NTuple{expression_rank_1, Vector{Int}}`,
-    `column_maps_2::NTuple{expression_rank_2, Vector{Int}}`: Column maps of each component per
-    expression, see [`_combine_indices`](@ref).
-- `weights`: Either a number, or a vector with one weight per evaluation point.
+    to multiply, with the evaluation points along the first dimension, followed by one
+    dimension per expression.
+- `weight`: The scaling of the product.
+- `::Val{expression_rank_1}`, `::Val{expression_rank_2}`: The expression ranks of
+    `values_1` and `values_2`. Should be constructed from type parameters, so that they are
+    known at compile time.
 
 # Returns
 - `out::AbstractArray{T}`.
 
 # Examples
-Computes `-α ⊗ β`, where the two basis functions of `α` are mapped to the columns `[1, 2]`
-of the first expression, and those of `β` to the columns `[3, 1]` of the second
-expression:
+Computes `-α ⊗ β` for an `α` with two basis functions and a `β` with three basis functions:
 ```jldoctest
 using Mantis
 
 out = zeros(1, 2, 3)
-Mantis.Forms._add_outer_product!(out, [1.0 2.0], ([1, 2],), [10.0 20.0], ([3, 1],), -1.0)
+Mantis.Forms._add_outer_product!(out, [1.0 2.0], [10.0 20.0 30.0], -1.0, Val(1), Val(1))
 
 # output
 
 1×2×3 Array{Float64, 3}:
 [:, :, 1] =
- -20.0  -40.0
+ -10.0  -20.0
 
 [:, :, 2] =
- 0.0  0.0
+ -20.0  -40.0
 
 [:, :, 3] =
- -10.0  -20.0
+ -30.0  -60.0
 ```
 """
 function _add_outer_product!(
     out::AbstractArray{T},
-    values_1::AbstractArray{T},
-    column_maps_1::NTuple{expression_rank_1, Vector{Int}},
-    values_2::AbstractArray{T},
-    column_maps_2::NTuple{expression_rank_2, Vector{Int}},
-    weights,
-) where {T, expression_rank_1, expression_rank_2}
-    local_basis_1 = CartesianIndices(map(e -> 1:length(e), column_maps_1))
-    local_basis_2 = CartesianIndices(map(e -> 1:length(e), column_maps_2))
-    for b2 in local_basis_2
-        c2 = ntuple(e -> column_maps_2[e][b2[e]], expression_rank_2)
-        for b1 in local_basis_1
-            c1 = ntuple(e -> column_maps_1[e][b1[e]], expression_rank_1)
-            for (point, O) in enumerate(eachslice(out; dims=1))
-                w = _get_weight(weights, point)
-                O[c1..., c2...] +=
-                    w * values_1[point, Tuple(b1)...] * values_2[point, Tuple(b2)...]
-            end
+    values_1::AbstractArray{T, num_dims_1},
+    values_2::AbstractArray{T, num_dims_2},
+    weight,
+    val_1::Val{expression_rank_1},
+    val_2::Val{expression_rank_2},
+) where {T, num_dims_1, num_dims_2, expression_rank_1, expression_rank_2}
+    expression_axes_1 = ntuple(e -> axes(values_1, 1 + e), val_1)
+    expression_axes_2 = ntuple(e -> axes(values_2, 1 + e), val_2)
+    point_axis = axes(out, 1)
+    # We do the following dimension checks since we use `@inbounds` below.
+    if num_dims_1 != (1 + expression_rank_1) ||
+        num_dims_2 != (1 + expression_rank_2) ||
+        axes(out) != (point_axis, expression_axes_1..., expression_axes_2...) ||
+        axes(values_1, 1) != point_axis ||
+        axes(values_2, 1) != point_axis
+        throw(
+            DimensionMismatch("The sizes of `out`, `values_1` and `values_2` do not match.")
+        )
+    end
+
+    @inbounds for j_2 in CartesianIndices(expression_axes_2),
+        j_1 in CartesianIndices(expression_axes_1)
+
+        @simd for p in point_axis
+            out[p, j_1, j_2] += weight * values_1[p, j_1] * values_2[p, j_2]
         end
     end
 
     return out
+end
+
+"""
+    _add_weighted!(
+        out::AbstractArray{T, num_dims},
+        values::AbstractArray{T, num_dims},
+        weights::Union{T, AbstractVector{T}},
+    ) where {T, num_dims}
+
+Adds the evaluation of a component, scaled per point by `weights`, to `out`, i.e.
+`out[p, j…] += weights[p] * values[p, j…]`.
+
+# Arguments
+- `out::AbstractArray{T, num_dims}`: Array of the same size as `values`. Modified in-place.
+- `values::AbstractArray{T, num_dims}`: Evaluation of the component to add, with the
+    evaluation points along the first dimension.
+- `weights::Union{T, AbstractVector{T}}`: Either a constant scaling, or the scaling per
+    evaluation point. Per-point weights should be precomputed (e.g. as a contiguous column
+    of a larger array), since they are read once per point and basis function.
+
+# Returns
+- `out::AbstractArray{T, num_dims}`.
+
+# Examples
+Computes `α₁ - 2α₂` for an `α₁` and `α₂` with two basis functions, evaluated at two points:
+```jldoctest
+using Mantis
+
+out = zeros(2, 2)
+Mantis.Forms._add_weighted!(out, [1.0 2.0; 3.0 4.0], [1.0, 1.0])
+Mantis.Forms._add_weighted!(out, [10.0 20.0; 30.0 40.0], -2.0)
+
+# output
+
+2×2 Matrix{Float64}:
+ -19.0  -38.0
+ -57.0  -76.0
+```
+"""
+function _add_weighted!(
+    out::AbstractArray{T, num_dims},
+    values::AbstractArray{T, num_dims},
+    weights::Union{T, AbstractVector{T}},
+) where {T, num_dims}
+    # We do the following dimension checks since we use `@inbounds` below.
+    if axes(out) != axes(values)
+        throw(DimensionMismatch("The sizes of `out` and `values` do not match."))
+    end
+
+    if weights isa AbstractVector && axes(weights, 1) != axes(out, 1)
+        throw(DimensionMismatch("The number of weights and points do not match."))
+    end
+
+    # With `Base.tail(axes(out))` we drop the point dimension and loop over the indices.
+    @inbounds for j in CartesianIndices(Base.tail(axes(out)))
+        @simd for p in axes(out, 1)
+            out[p, j] += _point_weight(weights, p) * values[p, j]
+        end
+    end
+
+    return out
+end
+
+_point_weight(weight::Number, ::Int) = weight
+Base.@propagate_inbounds _point_weight(weights::AbstractVector, p::Int) = weights[p]
+
+"""
+    _point_weights(
+        point_matrix, num_points::Int, num_rows::Int, num_cols::Int, ::Type{T}
+    ) where {T}
+
+Collects the entries of a matrix given per evaluation point into one array, such that the
+weights of each entry are contiguous; see [`_add_weighted!`](@ref).
+
+# Arguments
+- `point_matrix`: Function of the point index returning the (at least `num_rows` by
+    `num_cols`) matrix at that point. It is evaluated once per point.
+- `num_points::Int`: The number of evaluation points.
+- `num_rows::Int`, `num_cols::Int`: The number of rows and columns to collect.
+- `::Type{T}`: The element type of the weights.
+
+# Returns
+- `::Array{T, 3}`: Array `W` of size `(num_points, num_rows, num_cols)`, with
+    `W[p, row, col] = point_matrix(p)[row, col]`.
+
+# Examples
+```jldoctest
+using Mantis
+
+W = Mantis.Forms._point_weights(p -> [p 2p; 3p 4p], 2, 2, 2, Float64)
+W[:, 1, 2]
+
+# output
+
+2-element Vector{Float64}:
+ 2.0
+ 4.0
+```
+"""
+function _point_weights(
+    point_matrix, num_points::Int, num_rows::Int, num_cols::Int, ::Type{T}
+) where {T}
+    weights = Array{T, 3}(undef, num_points, num_rows, num_cols)
+    for p in 1:num_points
+        matrix = point_matrix(p)
+        for col in 1:num_cols, row in 1:num_rows
+            weights[p, row, col] = matrix[row, col]
+        end
+    end
+
+    return weights
 end

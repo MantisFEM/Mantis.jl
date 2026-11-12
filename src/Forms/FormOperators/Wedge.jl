@@ -187,29 +187,29 @@ end
         form_expression_1::AbstractForm{manifold_dim, form_rank_1, expression_rank_1},
         form_expression_2::AbstractForm{manifold_dim, form_rank_2, expression_rank_2},
         element_id::Int,
-        xi::Points.AbstractPoints{manifold_dim},
-    ) where {manifold_dim, form_rank_1, form_rank_2, expression_rank_1, expression_rank_2}
+        xi::Points.AbstractPoints{manifold_dim, T},
+    ) where {
+        manifold_dim, form_rank_1, form_rank_2, expression_rank_1, expression_rank_2, T
+    }
 
 Evaluates the wedge product of two form expressions. Each component of the wedge is a signed
-sum of products of one component of each expression, as given by [`_wedge_terms`](@ref).
-The components of each expression that contribute to a wedge component are combined (see
-[`_combine_indices`](@ref)), so that the wedge component is evaluated on the union
-of their indices.
+sum of (point-wise outer) products of one component of each expression, as given by
+[`_wedge_terms`](@ref).
 
 # Returns
-- `::Vector{Array{Float64, 1 + expression_rank_1 + expression_rank_2}}`: The evaluation
+- `::Vector{Array{T, 1 + expression_rank_1 + expression_rank_2}}`: The evaluation
     per component of the wedge.
-- `::Vector{Vector{Vector{Int}}}`: The indices per component of the wedge. For each
-    component, these are the indices of the first expression followed by the indices of the
-    second expression.
+- `::Vector{<:AbstractVector{Int}}`: The indices of the wedge, shared by all its components.
+    These are the indices of the first expression followed by the indices of the second
+    expression, see [`_wedge_indices`](@ref).
 """
 function _evaluate_wedge(
     form_expression_1::AbstractForm{manifold_dim, form_rank_1, expression_rank_1},
     form_expression_2::AbstractForm{manifold_dim, form_rank_2, expression_rank_2},
     element_id::Int,
-    xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, form_rank_1, form_rank_2, expression_rank_1, expression_rank_2}
-    wedge_terms = _wedge_terms(form_expression_1, form_expression_2)
+    xi::Points.AbstractPoints{manifold_dim, T},
+) where {manifold_dim, form_rank_1, form_rank_2, expression_rank_1, expression_rank_2, T}
+    wedge_terms = _wedge_terms(form_expression_1, form_expression_2, T)
     form_expression_1_eval, form_expression_1_indices = evaluate(
         form_expression_1, element_id, xi
     )
@@ -217,106 +217,152 @@ function _evaluate_wedge(
         form_expression_2, element_id, xi
     )
     n_evaluation_points = Points.get_num_points(xi)
+    wedge_indices = _wedge_indices(
+        form_expression_1_indices,
+        form_expression_2_indices,
+        Val(expression_rank_1),
+        Val(expression_rank_2),
+    )
 
     n_components_wedge = length(wedge_terms)
-    wedge_eval = Vector{Array{Float64, 1 + expression_rank_1 + expression_rank_2}}(
+    wedge_eval = Vector{Array{T, 1 + expression_rank_1 + expression_rank_2}}(
         undef, n_components_wedge
     )
-    wedge_indices = Vector{Vector{Vector{Int}}}(undef, n_components_wedge)
     for wedge_component_id in eachindex(wedge_terms)
-        component_terms = wedge_terms[wedge_component_id]
-        merged_indices_1, column_maps_1 = _combine_indices(
-            form_expression_1_indices,
-            unique(term[2] for term in component_terms),
-            Val(expression_rank_1),
+        component_eval = _allocate_component_matrix(
+            n_evaluation_points,
+            wedge_indices,
+            Val(expression_rank_1 + expression_rank_2);
+            T=T,
         )
-        merged_indices_2, column_maps_2 = _combine_indices(
-            form_expression_2_indices,
-            unique(term[3] for term in component_terms),
-            Val(expression_rank_2),
-        )
-
-        component_eval = _allocate_indices(
-            n_evaluation_points, (merged_indices_1..., merged_indices_2...)
-        )
-        for term in component_terms
-            sign, component_1, component_2 = term
+        for (sign, component_1, component_2) in wedge_terms[wedge_component_id]
             _add_outer_product!(
                 component_eval,
                 form_expression_1_eval[component_1],
-                column_maps_1[component_1],
                 form_expression_2_eval[component_2],
-                column_maps_2[component_2],
                 sign,
+                Val(expression_rank_1),
+                Val(expression_rank_2),
             )
         end
 
         wedge_eval[wedge_component_id] = component_eval
-        wedge_indices[wedge_component_id] = _tuple_to_vec_indices((
-            merged_indices_1..., merged_indices_2...
-        ))
     end
 
     return wedge_eval, wedge_indices
 end
 
 """
+    _wedge_indices(
+        indices_1, indices_2, ::Val{expression_rank_1}, ::Val{expression_rank_2}
+    ) where {expression_rank_1, expression_rank_2}
+
+Returns the indices of the wedge of two expressions with the given indices: the indices of
+the first expression followed by the indices of the second expression. Expressions of rank 0
+have no indices, so if both have rank 0 the (dummy) indices `[[1]]` are returned.
+"""
+function _wedge_indices(indices_1, indices_2, ::Val{0}, ::Val{0})
+    return [[1]]
+end
+
+function _wedge_indices(
+    indices_1, indices_2, ::Val{expression_rank_1}, ::Val{0}
+) where {expression_rank_1}
+    return indices_1
+end
+
+function _wedge_indices(
+    indices_1, indices_2, ::Val{0}, ::Val{expression_rank_2}
+) where {expression_rank_2}
+    return indices_2
+end
+
+function _wedge_indices(
+    indices_1, indices_2, ::Val{expression_rank_1}, ::Val{expression_rank_2}
+) where {expression_rank_1, expression_rank_2}
+    # The indices of both expressions can have different types, so we convert them to a
+    # common one.
+    wedge_indices = Vector{Vector{Int}}(undef, expression_rank_1 + expression_rank_2)
+    for e in 1:expression_rank_1
+        wedge_indices[e] = indices_1[e]
+    end
+
+    for e in 1:expression_rank_2
+        wedge_indices[expression_rank_1 + e] = indices_2[e]
+    end
+
+    return wedge_indices
+end
+
+"""
     _wedge_terms(
-        form_expression_1::AbstractForm, form_expression_2::AbstractForm
+        form_expression_1::AbstractForm, form_expression_2::AbstractForm, T=Float64
     )
 
 Returns the terms that make up each component of the wedge product of two forms.
 
 # Returns
-- `::Vector{Vector{NTuple{3, Int}}}`: For each component of the wedge, a list of terms
-    `(sign, component_1, component_2)`, such that the component of the wedge is
-    `∑ sign * α[component_1] * β[component_2]`, where `α` and `β` are the first and second
-    form, respectively.
+- `::NTuple{num_components, NTuple{N, Tuple{T, Int, Int}}}`: For each component of the
+    wedge, the terms `(sign, component_1, component_2)`, such that the component of the
+    wedge is `∑ sign * α[component_1] * β[component_2]`, where `α` and `β` are the first and
+    second form, respectively.
 
 # Exceptions
 - `ArgumentError`: If the wedge of the given form ranks is not implemented.
 """
-function _wedge_terms(form_expression_1::AbstractForm, form_expression_2::AbstractForm)
+function _wedge_terms(
+    form_expression_1::AbstractForm, form_expression_2::AbstractForm, T=Float64
+)
     return throw(ArgumentError("Method not implemented for the given form expressions."))
 end
 
 # α⁰ ∧ β⁰ = (αβ)⁰
 function _wedge_terms(
-    ::AbstractForm{manifold_dim, 0}, ::AbstractForm{manifold_dim, 0}
+    ::AbstractForm{manifold_dim, 0}, ::AbstractForm{manifold_dim, 0}, T=Float64
 ) where {manifold_dim}
-    return [[(1, 1, 1)]]
+    return (((one(T), 1, 1),),)
 end
 
 # α⁰ ∧ βᵏ = ∑ᵢ αβᵢ dξⁱ, with dξⁱ the k-form basis.
 function _wedge_terms(
-    ::AbstractForm{manifold_dim, 0}, ::AbstractForm{manifold_dim, form_rank_2}
+    ::AbstractForm{manifold_dim, 0}, ::AbstractForm{manifold_dim, form_rank_2}, T=Float64
 ) where {manifold_dim, form_rank_2}
-    return [[(1, 1, component)] for component in 1:binomial(manifold_dim, form_rank_2)]
+    num_components = get_num_components(Val(manifold_dim), Val(form_rank_2))
+
+    return ntuple(component -> ((one(T), 1, component),), Val(num_components))
 end
 
 # αᵏ ∧ β⁰ = ∑ᵢ αᵢβ dξⁱ, with dξⁱ the k-form basis.
 function _wedge_terms(
-    ::AbstractForm{manifold_dim, form_rank_1}, ::AbstractForm{manifold_dim, 0}
+    ::AbstractForm{manifold_dim, form_rank_1}, ::AbstractForm{manifold_dim, 0}, T=Float64
 ) where {manifold_dim, form_rank_1}
-    return [[(1, component, 1)] for component in 1:binomial(manifold_dim, form_rank_1)]
+    num_components = get_num_components(Val(manifold_dim), Val(form_rank_1))
+
+    return ntuple(component -> ((one(T), component, 1),), Val(num_components))
 end
 
 # α¹ ∧ β¹ = (α₁β₂ - α₂β₁)dξ¹∧dξ² in 2D.
-_wedge_terms(::AbstractForm{2, 1}, ::AbstractForm{2, 1}) = [[(1, 1, 2), (-1, 2, 1)]]
+function _wedge_terms(::AbstractForm{2, 1}, ::AbstractForm{2, 1}, T=Float64)
+    return (((one(T), 1, 2), (-one(T), 2, 1)),)
+end
 
 # α¹ ∧ β¹ = (α₂β₃ - α₃β₂)dξ²∧dξ³ + (α₃β₁ - α₁β₃)dξ³∧dξ¹ + (α₁β₂ - α₂β₁)dξ¹∧dξ² in 3D.
-function _wedge_terms(::AbstractForm{3, 1}, ::AbstractForm{3, 1})
-    return [[(1, 2, 3), (-1, 3, 2)], [(1, 3, 1), (-1, 1, 3)], [(1, 1, 2), (-1, 2, 1)]]
+function _wedge_terms(::AbstractForm{3, 1}, ::AbstractForm{3, 1}, T=Float64)
+    return (
+        ((one(T), 2, 3), (-one(T), 3, 2)),
+        ((one(T), 3, 1), (-one(T), 1, 3)),
+        ((one(T), 1, 2), (-one(T), 2, 1)),
+    )
 end
 
 # α¹ ∧ β² = (α₁β₁ + α₂β₂ + α₃β₃)dξ¹∧dξ²∧dξ³ in 3D, where
 # β² = β₁dξ²∧dξ³ + β₂dξ³∧dξ¹ + β₃dξ¹∧dξ².
-function _wedge_terms(::AbstractForm{3, 1}, ::AbstractForm{3, 2})
-    return [[(1, 1, 1), (1, 2, 2), (1, 3, 3)]]
+function _wedge_terms(::AbstractForm{3, 1}, ::AbstractForm{3, 2}, T=Float64)
+    return (((one(T), 1, 1), (one(T), 2, 2), (one(T), 3, 3)),)
 end
 
 # α² ∧ β¹ = (α₁β₁ + α₂β₂ + α₃β₃)dξ¹∧dξ²∧dξ³ in 3D, where
 # α² = α₁dξ²∧dξ³ + α₂dξ³∧dξ¹ + α₃dξ¹∧dξ².
-function _wedge_terms(::AbstractForm{3, 2}, ::AbstractForm{3, 1})
-    return [[(1, 1, 1), (1, 2, 2), (1, 3, 3)]]
+function _wedge_terms(::AbstractForm{3, 2}, ::AbstractForm{3, 1}, T=Float64)
+    return (((one(T), 1, 1), (one(T), 2, 2), (one(T), 3, 3)),)
 end
