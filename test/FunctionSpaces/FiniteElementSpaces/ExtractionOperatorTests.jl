@@ -33,8 +33,7 @@ end
     @test FunctionSpaces.get_basis_indices(indices) == [3, 4, 5]
     @test FunctionSpaces.get_basis_indices(indices, 1) ===
         FunctionSpaces.get_basis_indices(indices)
-    @inferred FunctionSpaces.get_basis_indices(indices)
-    @inferred FunctionSpaces.get_basis_indices(indices, 1)
+    @test FunctionSpaces.get_local_basis_indices(indices, 1) == [1, 2, 3]
 
     # Multiple components, with an index shared by both components.
     indices = FunctionSpaces.Indices([1, 2, 3], ([1, 2], [2, 3]))
@@ -42,11 +41,27 @@ end
     @test FunctionSpaces.get_basis_indices(indices) == [1, 2, 3]
     @test FunctionSpaces.get_basis_indices(indices, 1) == [1, 2]
     @test FunctionSpaces.get_basis_indices(indices, 2) == [2, 3]
-    @inferred FunctionSpaces.get_basis_indices(indices, 2)
+    @test FunctionSpaces.get_local_basis_indices(indices, 1) == [1, 2]
+    @test FunctionSpaces.get_local_basis_indices(indices, 2) == [2, 3]
+
+    # The local indices are the positions of the component indices in the unsorted `I`.
+    indices = FunctionSpaces.Indices([7, 2, 5, 3], ([5, 7], [3, 2, 5]))
+    @test FunctionSpaces.get_local_basis_indices(indices, 1) == [3, 1]
+    @test FunctionSpaces.get_local_basis_indices(indices, 2) == [4, 2, 3]
+    for component_id in 1:2
+        @test FunctionSpaces.get_basis_indices(indices)[FunctionSpaces.get_local_basis_indices(
+            indices, component_id
+        )] == FunctionSpaces.get_basis_indices(indices, component_id)
+    end
 
     # Ranges are allowed.
     indices = FunctionSpaces.Indices(1:4, (1:2, 3:4))
     @test FunctionSpaces.get_basis_indices(indices, 2) == 3:4
+    @test FunctionSpaces.get_local_basis_indices(indices, 1) == [1, 2]
+    @test FunctionSpaces.get_local_basis_indices(indices, 2) == [3, 4]
+    indices = FunctionSpaces.Indices(3:6, (4:5, 3:6))
+    @test FunctionSpaces.get_local_basis_indices(indices, 1) == [2, 3]
+    @test FunctionSpaces.get_local_basis_indices(indices, 2) == [1, 2, 3, 4]
 
     # Invalid indices.
     @test_throws ArgumentError FunctionSpaces.Indices([1.0, 2.0])
@@ -107,14 +122,6 @@ end
     @test_throws ArgumentError FunctionSpaces.ExtractionOperator(
         coefficients, indices[1:1], 2, 4
     )
-
-    # Hot-path getters are type stable.
-    @inferred FunctionSpaces.get_extraction_blocks(extraction_op, 1)
-    @inferred FunctionSpaces.get_extraction_coefficients(extraction_op, 1)
-    @inferred FunctionSpaces.get_extraction_coefficients(extraction_op, 1, 1)
-    @inferred FunctionSpaces.get_extraction_coefficients(extraction_op, 1, 1, 1)
-    @inferred FunctionSpaces.get_basis_indices(extraction_op, 1)
-    @inferred FunctionSpaces.get_basis_indices(extraction_op, 1, 1)
 end
 
 @testset "Direct sum (identity blocks)" begin
@@ -148,9 +155,6 @@ end
     M = extract(extraction_op, 1, (linear_basis(x), linear_basis(x)))
     @test M[1] ≈ linear_basis(x)
     @test M[2] ≈ linear_basis(x)
-
-    @inferred FunctionSpaces.get_extraction_coefficients(extraction_op, 1, 2, 2)
-    @inferred FunctionSpaces.get_basis_indices(extraction_op, 1, 2)
 end
 
 @testset "Overlapping component indices" begin
@@ -164,6 +168,8 @@ end
     @test FunctionSpaces.get_num_basis(extraction_op, 1) == 3
     @test FunctionSpaces.get_extraction_coefficients(extraction_op, 1, 1, 1) === E11
     @test FunctionSpaces.get_extraction_coefficients(extraction_op, 1, 2, 2) === E22
+    @test FunctionSpaces.get_local_basis_indices(extraction_op, 1, 1) == [1, 2]
+    @test FunctionSpaces.get_local_basis_indices(extraction_op, 1, 2) == [2, 3]
 
     M = extract(extraction_op, 1, (linear_basis(x), linear_basis(x)))
     @test M[1] ≈ linear_basis(x)

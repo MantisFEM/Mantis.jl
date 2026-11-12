@@ -168,8 +168,10 @@ end
     get_basis_indices(space::AbstractFESpace, element_id::Int, component_id::Int)
 
 Get the global indices of the basis functions of `space` whose `component_id`-th component
-is non-zero on element `element_id`. These correspond to the columns of the
-`component_id`-th component returned by [`evaluate`](@ref).
+is non-zero on element `element_id`. These correspond to the columns of the extraction
+coefficient blocks of output component `component_id`. Their positions in
+`get_basis_indices(space, element_id)`, i.e. the non-zero columns of the `component_id`-th
+component returned by [`evaluate`](@ref), are given by [`get_local_basis_indices`](@ref).
 
 # Arguments
 - `space::AbstractFESpace`: Finite element space.
@@ -183,6 +185,31 @@ is non-zero on element `element_id`. These correspond to the columns of the
 """
 function get_basis_indices(space::AbstractFESpace, element_id::Int, component_id::Int)
     return get_basis_indices(get_extraction_operator(space), element_id, component_id)
+end
+
+"""
+    get_local_basis_indices(space::AbstractFESpace, element_id::Int, component_id::Int)
+
+Get the positions, within `get_basis_indices(space, element_id)`, of the basis functions of
+`space` whose `component_id`-th component is non-zero on element `element_id`. These are the
+(possibly) non-zero columns of the `component_id`-th component returned by
+[`evaluate`](@ref), and satisfy
+```julia
+get_basis_indices(space, element_id)[get_local_basis_indices(space, element_id, component_id)] ==
+    get_basis_indices(space, element_id, component_id)
+```
+
+# Arguments
+- `space::AbstractFESpace`: Finite element space.
+- `element_id::Int`: Identifier of the element.
+- `component_id::Int`: The (output) component.
+
+# Returns
+- `::AbstractVector{Int}`: Local indices of the basis functions of the given component on
+    this element.
+"""
+function get_local_basis_indices(space::AbstractFESpace, element_id::Int, component_id::Int)
+    return get_local_basis_indices(get_extraction_operator(space), element_id, component_id)
 end
 
 """
@@ -587,16 +614,22 @@ evaluate method actually returns the values/derivatives of `f∘Φᵢ`. Consider
 the evaluation of:
 - the `j`-th mixed derivative ...
 - of order `i-1` ...
-- for the `b`-th basis function of the `k`-th component, i.e. the basis function with
-    global index `get_basis_indices(space, element_id, k)[b]` ...
+- of the `k`-th component of the `b`-th basis function, i.e. the basis function with
+    global index `get_basis_indices(space, element_id)[b]` ...
 - at the `a`-th evaluation point ...
 - for `f₀`.
 See [`get_derivative_idx`](@ref GeneralHelpers.get_derivative_idx) for more details on
 the order in which all the mixed derivatives of order `i-1` are stored.
 
+All components have the same columns, one per basis function supported on the element.
+The columns of the basis functions whose `k`-th component is zero on the element are zero;
+the other columns are given by [`get_local_basis_indices`](@ref).
+
 The evaluations are computed from the extraction coefficient blocks as
-`evaluations[i][j][co] = ∑ local_basis[i][j][ci] * get_extraction_coefficients(space, element_id, ci, co)`,
-where the sum runs over the blocks in [`get_block_pattern`](@ref).
+`evaluations[i][j][co][:, J] = ∑ local_basis[i][j][ci] * get_extraction_coefficients(space,
+element_id, block_id)`, with `J = get_local_basis_indices(space, element_id, co)`, where the
+sum runs over the blocks in [`get_block_pattern`](@ref), giving the correspondence between
+`block_id` and `(ci, co)`.
 
 # Arguments
 - `space::AbstractFESpace{manifold_dim, num_components, num_patches}`: Finite element space.
@@ -614,40 +647,42 @@ function evaluate(
     nderivatives::Int=0,
 ) where {manifold_dim, num_components, num_patches}
     num_points = Points.get_num_points(xi)
-    num_basis_per_component = ntuple(
-        component_id -> get_num_basis(space, element_id, component_id), num_components
-    )
+    num_basis = get_num_basis(space, element_id)
     evaluations = Vector{Vector{Vector{Matrix{Float64}}}}(undef, nderivatives + 1)
     for j in 0:nderivatives
         num_j_ders = GeneralHelpers.num_der_indices(manifold_dim, j)
         evaluations[j + 1] = Vector{Vector{Matrix{Float64}}}(undef, num_j_ders)
         for der_idx in 1:num_j_ders
             evaluations[j + 1][der_idx] = [
-                zeros(num_points, num_basis_per_component[component_id]) for
-                component_id in 1:num_components
+                zeros(num_points, num_basis) for _ in 1:num_components
             ]
         end
     end
 
-    # Evaluate the basis functions, accumulating the contribution of each block.
-    extraction_blocks = get_extraction_blocks(space, element_id)
+    # Evaluate the basis functions, accumulating the contribution of each block into the
+    # columns of its output component.
     for (block_id, (input_component_id, output_component_id)) in
         enumerate(get_block_pattern(space))
         local_basis = get_local_basis(
             space, element_id, xi, nderivatives, input_component_id
         )
+        columns = get_local_basis_indices(space, element_id, output_component_id)
+        extraction_coefficients = get_extraction_coefficients(space, element_id, block_id)
+        # NOTE: Multiplying directly into a view with non-contiguous columns would not use
+        # BLAS routines, so we multiply into a buffer and add it to the right columns
+        # afterwards.
+        block_evaluation = Matrix{Float64}(undef, num_points, length(columns))
         for der_order in eachindex(evaluations)
             for der_idx in eachindex(evaluations[der_order])
                 # The `component_id` of the local basis is `1` because the component space
                 # is already evaluated at `input_component_id` above.
-                # With `..., 1, 1` we get evaluations += local_basis * extraction_blocks.
                 LinearAlgebra.mul!(
-                    evaluations[der_order][der_idx][output_component_id],
+                    block_evaluation,
                     local_basis[der_order][der_idx][1],
-                    extraction_blocks[block_id],
-                    1,
-                    1,
+                    extraction_coefficients,
                 )
+                view(evaluations[der_order][der_idx][output_component_id], :, columns) .+=
+                    block_evaluation
             end
         end
     end
@@ -688,14 +723,14 @@ function evaluate(
     coefficients::Vector{Float64},
 ) where {manifold_dim, num_components, num_patches}
     basis_evaluations = evaluate(space, element_id, xi, nderivatives)
+    element_coefficients = coefficients[get_basis_indices(space, element_id)]
     evaluations = Vector{Vector{Vector{Vector{Float64}}}}(undef, nderivatives + 1)
     for j in 0:nderivatives
         num_j_ders = GeneralHelpers.num_der_indices(manifold_dim, j)
         evaluations[j + 1] = Vector{Vector{Vector{Float64}}}(undef, num_j_ders)
         for der_idx in 1:num_j_ders
             evaluations[j + 1][der_idx] = [
-                basis_evaluations[j + 1][der_idx][component_id] *
-                coefficients[get_basis_indices(space, element_id, component_id)] for
+                basis_evaluations[j + 1][der_idx][component_id] * element_coefficients for
                 component_id in 1:num_components
             ]
         end
@@ -754,7 +789,7 @@ function _evaluate_all_at_point(
     basis_eval = evaluate(
         fem_space, element_id, Points.TensorProductPoints(([xi],)), nderivatives
     )
-    basis_indices = get_basis_indices(fem_space, element_id, 1)
+    basis_indices = get_basis_indices(fem_space, element_id)
     nloc = length(basis_indices)
     ndofs = get_num_basis(fem_space)
     I = zeros(Int, nloc * (nderivatives + 1))
@@ -833,7 +868,7 @@ function _compute_parametric_geometry_coeffs(
         curr_points_ids = ((element_id - 1) * num_xi + 1):(element_id * num_xi)
         points[curr_points_ids, :] = element_xi
         eval = evaluate(fem_space, element_id, xi_canonical)
-        A[curr_points_ids, get_basis_indices(fem_space, element_id, 1)] .= eval[1][1][1]
+        A[curr_points_ids, get_basis_indices(fem_space, element_id)] .= eval[1][1][1]
     end
 
     coeffs = A \ points
