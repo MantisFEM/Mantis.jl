@@ -35,11 +35,11 @@ end
 
     @test Hierarchical.get_relations(scaling) isa Relations
 
-    @test isempty(get_children(scaling, 1))
-    @test isempty(get_parents(scaling, 1))
+    @test get_children(scaling, 1) == (1,)
+    @test get_parents(scaling, 1) == (1,)
 
-    @test isempty(get_children(Hierarchical.get_relations(scaling), 1))
-    @test isempty(get_parents(Hierarchical.get_relations(scaling), 1))
+    @test get_children(Hierarchical.get_relations(scaling), 1) == (1,)
+    @test get_parents(Hierarchical.get_relations(scaling), 1) == (1,)
 end
 
 @testset "Tensor-product scaling" verbose = true begin
