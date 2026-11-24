@@ -194,3 +194,106 @@ function affine_map(
 
     return mapped_xi
 end
+
+############################################################################################
+#                                     Immersed Methods                                     #
+############################################################################################
+
+"""
+    element_identification(
+        background_geometry::AbstractGeometry{manifold_dim},
+        level_set::Function;
+        inside_tol=eps(Float64),
+        num_facet_points=5,
+    ) where {manifold_dim}
+
+Identify the elements of `background_geometry` that intersect the domain
+`{x : level_set(x) < inside_tol}`, and which of those are cut by its boundary.
+
+An element is active if any of its vertices lies inside the domain; it is then cut if not
+all of its vertices do. If no vertex lies inside, each facet is sampled on a grid of
+`num_facet_points` points per direction, and the element is marked active and cut if any
+sample lies inside. This check is therefore limited by the sampling resolution: a domain
+that enters an element between samples is missed.
+
+# Arguments
+  - `background_geometry::AbstractGeometry{manifold_dim}`: The geometry in which the domain
+    is immersed.
+  - `level_set::Function`: Level-set function of the domain; takes a point (as a tuple of
+    coordinates) and is negative inside the domain.
+  - `inside_tol=eps(Float64)`: A point `x` is inside the domain if `level_set(x) <
+    inside_tol`.
+  - `num_facet_points=5`: Number of sample points per direction used to check whether an
+    element facet intersects the boundary.
+
+# Returns
+  - `active_elements::Vector{Int}`: The ids of the background elements that intersect the
+      domain.
+  - `cut_elements::BitVector`: Whether each active element is cut. Indexed like
+    `active_elements`, i.e. by the element ids of the immersed geometry, not those of
+    `background_geometry`.
+"""
+function element_identification(
+    background_geometry::AbstractGeometry{manifold_dim},
+    level_set::Function;
+    inside_tol=eps(Float64),
+    num_facet_points=5,
+) where {manifold_dim}
+    active_elements = Int[]
+    cut_elements = BitVector()
+    # We can re-use the same vectors to check the if vertices and edges are inside the
+    # domain.
+    vertex_checks = zeros(Bool, 2^manifold_dim)
+    facet_points = ntuple(_ -> zeros(num_facet_points), manifold_dim)
+    for element_id in 1:get_num_elements(background_geometry)
+        vertices = get_element_vertices(background_geometry, element_id)
+        for (count, vertex) in enumerate(Iterators.product(vertices...))
+            vertex_checks[count] = level_set(vertex) < inside_tol
+        end
+
+        # If any vertex of the element is inside the domain, then that element is
+        # necessarily active.
+        # Else, we still need to check whether any of the facets are cut, to avoid
+        # incorrectly marking elements as inactive when a curve misses any of the vertices.
+        # This is checked only up to a certain resolution, dictated by `num_facet_points`.
+        if any(vertex_checks)
+            push!(active_elements, element_id)
+            push!(cut_elements, !all(vertex_checks))
+        else
+            cut = false
+            for dim in 1:manifold_dim
+                # We first generate the facet points points covering the two facets
+                # orthogonal to `dim`, vertices[d] for d == dim, and a range of
+                # `num_facet_points` otherwise.
+                for d in 1:manifold_dim
+                    if d == dim
+                        facet_points[d][1] = vertices[d][1]
+                        facet_points[d][2] = vertices[d][2]
+                    else
+                        facet_points[d] .= LinRange(
+                            vertices[d][1], vertices[d][2], num_facet_points
+                        )
+                    end
+                end
+                # Then we check if any point of the facet lies inside the curve.
+                for facet_point in Iterators.product(
+                    (
+                        d == dim ? view(facet_points[d], 1:2) : facet_points[d] for
+                        d in 1:manifold_dim
+                    )...,
+                )
+                    if level_set(facet_point) < inside_tol
+                        push!(active_elements, element_id)
+                        push!(cut_elements, true)
+                        cut = true
+                        break
+                    end
+                end
+
+                cut && break
+            end
+        end
+    end
+
+    return active_elements, cut_elements
+end
