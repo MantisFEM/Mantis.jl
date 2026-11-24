@@ -34,6 +34,14 @@ end
         include("Forms/WedgeInferenceTests.jl")
     end
 end
+@testset verbose = true "Plot" begin
+    @testset "StandardPoints" begin
+        include("GlobalPoints/StandardPointsInferenceTests.jl")
+    end
+    @testset "ImmersedPoints" begin
+        include("GlobalPoints/ImmersedPointsInferenceTests.jl")
+    end
+end
 @testset "TimeIntegrators" begin
     include("TimeIntegratorsInferenceTests.jl")
 end
