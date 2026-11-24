@@ -44,3 +44,4 @@ end
 
 # Specific implementations.
 include("StandardQuadrature.jl")
+include("ImmersedQuadrature.jl")
