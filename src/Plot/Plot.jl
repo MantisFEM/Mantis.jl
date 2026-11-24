@@ -15,6 +15,11 @@ using ..Geometry
 using ..FunctionSpaces
 using ..Forms
 
+export AbstractGlobalPoints, CellBlock, StandardPoints, ImmersedPoints
+
+# plotting points
+include("GlobalPoints/GlobalPoints.jl")
+
 # core functionality
 include("./PlotKernel.jl")
 
@@ -56,35 +61,34 @@ function plot(form::Forms.AbstractForm, offset::Function; kwargs...)
     return _plot(form, offset; kwargs...)
 end
 
-# @doc raw"""
-# plot(field::F; kwargs...) where {F <: AbstractFunction}
+@doc raw"""
+    plot(geometry::AbstractGeometry, global_points::AbstractGlobalPoints; kwargs...)
+    plot(form::AbstractForm, global_points::AbstractGlobalPoints[, offset::Function]; kwargs...)
 
-# Plot a field `field` by generating a vtk file containing the definition of the (high polynomial)
-# degree function.
+Plot a geometry or form sampled at, and with the cells given by, `global_points` (e.g.,
+[`ImmersedPoints`](@ref) to plot an immersed geometry). The keyword arguments are as above,
+except for `n_subcells` and `degree`, which are given by `global_points`.
+"""
+function plot(
+    geometry::Geometry.AbstractGeometry{manifold_dim},
+    global_points::AbstractGlobalPoints{manifold_dim};
+    kwargs...,
+) where {manifold_dim}
+    return _plot(geometry, global_points; kwargs...)
+end
 
-# Note that both the underlying geometry of the field and the field itself are plotting in an isoparametric way.
+function plot(form::Forms.AbstractForm, global_points::AbstractGlobalPoints; kwargs...)
+    return _plot(form, global_points; kwargs...)
+end
 
-# # Arguments
-# - `geometry::AbstractGeometry`: the geometry to plot.
-
-# # Keyword arguments
-# - `vtk_filename::String`: The name of the vtk file where to save the plot (`.vtk` extension is automatically added).
-#    <default>: `"default"`.
-# - `n_subcells::Int64`: The number of subdivisions (per dimension) to generate in each element, i.e., each
-#   element is exported as `n_subcells^d` cells, where `d` is the geometric dimension. This allows for a more
-#   detailed plotting when using basis functions with polynomial degree higher than one. <default>: `1`.
-# - `degree::Int64`: The polynomial degree of the exported vtk cells. Each element is sampled at `(degree + 1)^d`,
-#   where `d` is the geometric dimension, points and these are exported as a high degree `VTK_LAGRANGE_QUADRILATERAL`.
-#   Highly refined visualization is then available in Paraview, for example, by adding an `ExtractSurface`
-#   filter and then increasing the `Nonlinear Subdivision Level`. Each subdivision level in Paraview doubles the number of
-#   visualization cells in each dimension.
-
-# # Returns
-# Nothing
-# """
-# function plot(field::F; kwargs...) where {F <: Function}
-#     _plot(field.geometry, field; kwargs...)
-# end
+function plot(
+    form::Forms.AbstractForm,
+    global_points::AbstractGlobalPoints,
+    offset::Function;
+    kwargs...,
+)
+    return _plot(form, global_points, offset; kwargs...)
+end
 
 # helper functions for convenience
 include("./PlotHelpers.jl")

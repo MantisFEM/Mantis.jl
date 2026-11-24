@@ -2,6 +2,8 @@ using Mantis
 
 using Test
 
+EXPORT = false
+
 function integrate_volume(
     geometry::Geometry.AbstractGeometry{manifold_dim}, quadrature
 ) where {manifold_dim}
@@ -83,6 +85,12 @@ S = Quadrature.ImmersedQuadrature(
     Quadrature.Surface,
 )
 @test isapprox(integrate_boundary(geometry_2d, S), 2π * radius; atol=1e-7)
+if EXPORT
+    immersed_points = Plot.ImmersedPoints(
+        immersed_geometry, cut_elements, level_set; n_subcells=1, degree=3
+    )
+    Plot.export_geometry_to_vtk(immersed_geometry, immersed_points, "circle_geo")
+end
 
 # B³
 const center_3d = (0.0, 0.0, 0.0, 0.0)
@@ -113,6 +121,12 @@ S = Quadrature.ImmersedQuadrature(
     Quadrature.Surface,
 )
 @test isapprox(integrate_boundary(geometry_3d, S), 4π * radius^2; atol=1e-6)
+if EXPORT
+    immersed_points = Plot.ImmersedPoints(
+        geometry_3d, cut_elements, level_set; n_subcells=2, degree=1
+    )
+    Plot.export_geometry_to_vtk(geometry_3d, immersed_points, "cassini_geo")
+end
 
 # Cassini Oval
 const cassini_background = Geometry.create_cartesian_box(
@@ -148,6 +162,12 @@ S = Quadrature.ImmersedQuadrature(
     Quadrature.Surface,
 )
 @test isapprox(integrate_boundary(cassini_background, S), 9.2135653606; atol=1e-4)
+if EXPORT
+    immersed_points = Plot.ImmersedPoints(
+        cassini_background, cut_elements, level_set; n_subcells=2, degree=1
+    )
+    Plot.export_geometry_to_vtk(cassini_background, immersed_points, "cassini_geo")
+end
 
 # Non-matching dimensions between geometry and quadrature
 @test_throws MethodError Quadrature.ImmersedQuadrature(

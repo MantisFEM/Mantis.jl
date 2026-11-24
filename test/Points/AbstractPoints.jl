@@ -15,6 +15,7 @@ unknown_points = UnknownPoints(([1.0, 2.0],))
 @test Points.get_point_type(unknown_points) == Float64
 
 @test_throws ArgumentError Points._construction_checks(())
+@test_throws ArgumentError Points._construction_checks(())
 @test_throws MethodError Points._construction_checks(([1], ["1"]))
 
 end

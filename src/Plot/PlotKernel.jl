@@ -1,89 +1,54 @@
 function _plot(
     geometry::Geometry.AbstractGeometry{manifold_dim};
-    vtk_filename::String="default",
     n_subcells::Int=1,
     degree::Int=1,
+    kwargs...,
+) where {manifold_dim}
+    global_points = StandardPoints(
+        Val(manifold_dim), Geometry.get_num_elements(geometry), n_subcells, degree
+    )
+
+    return _plot(geometry, global_points; kwargs...)
+end
+
+"""
+    _plot(
+        geometry::Geometry.AbstractGeometry{manifold_dim};
+        n_subcells::Int=1,
+        degree::Int=1,
+        kwargs...,
+    )
+    _plot(
+        geometry::Geometry.AbstractGeometry{manifold_dim},
+        global_points::AbstractGlobalPoints{manifold_dim};
+        vtk_filename::String="geometry",
+        ascii=false,
+        compress=true,
+        subcell_wireframe=true,
+    )
+
+Write `geometry`, sampled at and split into the cells of `global_points`, to the VTK file
+`vtk_filename`. Without `global_points`, [`StandardPoints`](@ref) are built from
+`n_subcells` and `degree`.
+
+`ascii` and `compress` are passed to `WriteVTK.vtk_grid`. If `subcell_wireframe` is `true`
+and `manifold_dim > 1`, the subcell edges are also written to `"\$(vtk_filename)_wireframe"`.
+"""
+function _plot(
+    geometry::Geometry.AbstractGeometry{manifold_dim},
+    global_points::AbstractGlobalPoints{manifold_dim};
+    vtk_filename::String="geometry",
     ascii=false,
     compress=true,
     subcell_wireframe=true,
 ) where {manifold_dim}
-    # This function generates points per plotted nD cell, so connectivity is lost, this is what requires less information
-    # from the mesh. Each computational element is sampled at n_subsamples (minimum is 2 per direction). These subsamples
-    # create a structured grid, each cell of this refined grid is plotted.
+    # Each element is plotted as the (disconnected) cells given by `global_points`, so
+    # connectivity between elements is lost, which requires less information from the mesh.
     # Given Paraview's capabilities, the range_dim must be at most 3.
-
     range_dim = Geometry.get_image_dim(geometry)
     @assert range_dim <= 3 && manifold_dim <= 3 "Paraview can only plot 3D geometries."
 
-    # Univariate evaluation coordinates for degree p
-    ξ_ref_per_dir = LinRange(0.0, 1.0, degree + 1)
-    # VTK ordering of cartesian grid of evaluation nodes within the reference subcell
-    if manifold_dim == 1
-        I_ref = node_ordering("line", degree)
-    elseif manifold_dim == 2
-        I_ref = node_ordering("quadrilateral", degree)
-    elseif manifold_dim == 3
-        I_ref = node_ordering("hexahedron", degree)
-    end
-
-    # Compute the total number of points
-    n_total_elements = Geometry.get_num_elements(geometry)
-    n_vertices_per_subcell = (degree + 1)^manifold_dim
-    n_total_cells = n_total_elements * (n_subcells^manifold_dim)  # each computational element is subdivided into n_subcells per direction
-    n_vertices = n_total_cells * n_vertices_per_subcell  # there are n_subcells cells per element per direction, and (p+1) vertices per cell per direction
-
-    ###################################
-    ### EXPORT MAXIMAL CELLS
-    ###################################
-
-    vertices = Array{Float64, 2}(undef, range_dim, n_vertices)
-    cells = Vector{WriteVTK.MeshCell}(undef, n_total_cells)
-
-    vertex_offset = 0
-    dξ = 1.0 / n_subcells
-    subcell_cartesian_idx = CartesianIndices(Tuple(n_subcells * ones(Int, manifold_dim)))
-
-    # # this is where points evaluated inside an element will be stored
-    # vertices_el = zeros(n_dim, n_eval_1, n_eval_2, n_eval_3, ...)
-    # el_vertex_offset += prod(n_eval)
-    # vertices_el[:,i,j,k] .= vector_output_of_evaluate
-
-    for element_idx in 1:n_total_elements
-        for subcell_idx in 1:(n_subcells ^ manifold_dim)
-            ξ_shift_per_dir = dξ .* (Tuple(subcell_cartesian_idx[subcell_idx]) .- 1)
-            ξ = Points.TensorProductPoints(
-                ntuple(dim -> ξ_shift_per_dir[dim] .+ dξ .* ξ_ref_per_dir, manifold_dim)
-            )
-            # evaluate geometry and rearrange
-            vertices[:, vertex_offset .+ (1:n_vertices_per_subcell)] .= @view (Geometry.evaluate(
-                geometry, element_idx, ξ
-            ))'[
-                :, I_ref
-            ]
-
-            # Add cell
-            cell_idx = (element_idx - 1) * (n_subcells^manifold_dim) + subcell_idx
-            if manifold_dim == 1
-                cells[cell_idx] = WriteVTK.MeshCell(
-                    WriteVTK.VTKCellTypes.VTK_LAGRANGE_CURVE,
-                    collect((vertex_offset + 1):(vertex_offset + n_vertices_per_subcell)),
-                )
-            elseif manifold_dim == 2
-                cells[cell_idx] = WriteVTK.MeshCell(
-                    WriteVTK.VTKCellTypes.VTK_LAGRANGE_QUADRILATERAL,
-                    collect((vertex_offset + 1):(vertex_offset + n_vertices_per_subcell)),
-                )
-            else
-                cells[cell_idx] = WriteVTK.MeshCell(
-                    WriteVTK.VTKCellTypes.VTK_LAGRANGE_HEXAHEDRON,
-                    collect((vertex_offset + 1):(vertex_offset + n_vertices_per_subcell)),
-                )
-            end
-
-            vertex_offset += (degree + 1)^manifold_dim  # add the number of interior vertices added
-        end
-    end
-
+    vertices, _, cells = _collect_blocks(geometry, global_points)
     WriteVTK.vtk_grid(
         vtk_filename,
         vertices,
@@ -96,225 +61,88 @@ function _plot(
         return vtk.version == "2.2"
     end
 
-    ###################################
-    ### EXPORT EDGE WIREFRAME
-    ###################################
-
     if manifold_dim > 1 && subcell_wireframe
-        if manifold_dim == 2
-            edge_ordering = quadrilateral_edge_ordering()
-            corner_vertices = reference_quadrilateral_corner_vertices()
-        elseif manifold_dim == 3
-            edge_ordering = hexahedron_edge_ordering()
-            corner_vertices = reference_hexahedron_corner_vertices()
-        end
-        I_ref = node_ordering("line", degree)
-
-        n_edges_per_element = length(edge_ordering)
-        n_total_edges = n_total_elements * n_subcells * n_edges_per_element
-        n_vertices_per_subedge = degree + 1
-        n_vertices_on_edges = n_total_edges * n_vertices_per_subedge
-
-        vertices_on_edges = Array{Float64, 2}(undef, range_dim, n_vertices_on_edges)
-        edges = Vector{WriteVTK.MeshCell}(undef, n_total_edges)
-
-        vertex_offset = 0
-        dξ = 1.0 / n_subcells
-        subcell_cartesian_idx = CartesianIndices(Tuple(n_subcells * ones(Int, 1)))
-
-        for element_idx in 1:n_total_elements
-            for edge_idx in 1:n_edges_per_element
-                # corner vertices that form this edge
-                edge_verts = [corner_vertices[i] for i in edge_ordering[edge_idx]]
-                # step size along the edge
-                dξ_edge = dξ .* (edge_verts[2] .- edge_verts[1])
-                # reference coordinates along the edge
-                ξ_ref_scaled = Tuple(
-                    (dξ_edge[i] > 0.0) ? (dξ .* ξ_ref_per_dir) : [edge_verts[1][i] * 1.0]
-                    for i in 1:manifold_dim
-                )
-
-                for subcell_idx in 1:n_subcells
-                    ξ_shift_per_dir = dξ_edge .* (subcell_cartesian_idx[subcell_idx][1] - 1)
-                    ξ = Points.TensorProductPoints(
-                        ntuple(
-                            dim -> collect(ξ_shift_per_dir[dim] .+ ξ_ref_scaled[dim]),
-                            manifold_dim,
-                        ),
-                    )
-                    # evaluate geometry and rearrange
-                    vertices_on_edges[:, vertex_offset .+ (1:n_vertices_per_subedge)] .= @view (Geometry.evaluate(
-                        geometry, element_idx, ξ
-                    ))'[
-                        :, I_ref
-                    ]
-
-                    # Add cell
-                    cell_idx =
-                        (element_idx - 1) * (n_subcells * n_edges_per_element) +
-                        (edge_idx - 1) * n_subcells +
-                        subcell_idx
-                    edges[cell_idx] = WriteVTK.MeshCell(
-                        WriteVTK.VTKCellTypes.VTK_LAGRANGE_CURVE,
-                        collect(
-                            (vertex_offset + 1):(vertex_offset + n_vertices_per_subedge)
-                        ),
-                    )
-
-                    vertex_offset += (degree + 1)  # add the number of interior vertices added
-                end
-            end
-        end
-
-        WriteVTK.vtk_grid(
-            vtk_filename * "_wireframe",
-            vertices_on_edges,
-            edges;
-            append=false,
-            ascii=ascii,
-            compress=compress,
-            vtkversion=:latest,
-        ) do vtk
-            return vtk.version == "2.2"
-        end
+        _export_wireframe(
+            geometry, global_points, vtk_filename * "_wireframe", ascii, compress
+        )
     end
 end
 
 function _plot(
     form::Forms.AbstractForm{manifold_dim, form_rank, 0},
     offset::Union{Nothing, Function}=nothing;
-    vtk_filename::String="default",
     n_subcells::Int=1,
     degree::Int=1,
+    kwargs...,
+) where {manifold_dim, form_rank}
+    # Enforce that degree is at least 1, which is the minimum required by paraview
+    global_points = StandardPoints(
+        Val(manifold_dim),
+        Geometry.get_num_elements(Forms.get_geometry(form)),
+        n_subcells,
+        max(degree, 1),
+    )
+
+    return _plot(form, global_points, offset; kwargs...)
+end
+
+"""
+    _plot(
+        form::Forms.AbstractForm{manifold_dim, form_rank, 0},
+        offset::Union{Nothing, Function}=nothing;
+        n_subcells::Int=1,
+        degree::Int=1,
+        kwargs...,
+    )
+    _plot(
+        form::Forms.AbstractForm{manifold_dim, form_rank, 0},
+        global_points::AbstractGlobalPoints{manifold_dim},
+        offset::Union{Nothing, Function}=nothing;
+        vtk_filename::String="form",
+        ascii=false,
+        compress=true,
+        subcell_wireframe=true,
+    )
+
+Write the geometry of `form`, sampled at and split into the cells of `global_points`, to
+the VTK file `vtk_filename`, with the values of `form` as point data (see
+[`_evaluate_point_data`](@ref)). Without `global_points`, [`StandardPoints`](@ref) are built
+from `n_subcells` and `degree`, where `degree` is at least 1.
+
+If given, `offset(x)` is subtracted from the point data, where `x` is the matrix of
+evaluated vertices (one per row). The other keyword arguments are as in the geometry
+version of `_plot`.
+"""
+function _plot(
+    form::Forms.AbstractForm{manifold_dim, form_rank, 0},
+    global_points::AbstractGlobalPoints{manifold_dim},
+    offset::Union{Nothing, Function}=nothing;
+    vtk_filename::String="form",
     ascii=false,
     compress=true,
     subcell_wireframe=true,
 ) where {manifold_dim, form_rank}
-    # This function generates points per plotted nD cell, so connectivity is lost, this is what requires less information
-    # from the mesh. Each computational element is sampled at n_subsamples (minimum is 2 per direction). These subsamples
-    # create a structured grid, each cell of this refined grid is plotted.
-
-    # Enforce that degree is at least 1, which is the minimum required by paraview
-    degree = max(degree, 1)
-
     # Given Paraview's capabilities, the range_dim must be at most 3.
     geometry = Forms.get_geometry(form)
     range_dim = Geometry.get_image_dim(geometry)
     @assert range_dim <= 3 && manifold_dim <= 3 "Paraview can only plot 3D geometries."
 
-    # Univariate evaluation coordinates for degree p
-    ξ_ref_per_dir = LinRange(0.0, 1.0, degree + 1)
-    # VTK ordering of cartesian grid of evaluation nodes within the reference subcell
-    if manifold_dim == 1
-        I_ref = node_ordering("line", degree)
-    elseif manifold_dim == 2
-        I_ref = node_ordering("quadrilateral", degree)
-    elseif manifold_dim == 3
-        I_ref = node_ordering("hexahedron", degree)
-    end
-
-    # Compute the total number of points
-    num_elements = Geometry.get_num_elements(geometry)
-    n_vertices_per_subcell = (degree + 1)^manifold_dim
-    n_total_subscells = n_subcells^manifold_dim
-    n_total_cells = num_elements * n_total_subscells  # each computational element is subdivided into n_subcells per direction
-    n_vertices = n_total_cells * n_vertices_per_subcell  # there are n_subcells cells per element per direction, and (p+1) vertices per cell per direction
-
-    ###################################
-    ### EXPORT MAXIMAL CELLS
-    ###################################
-
-    vertices = Array{Float64, 2}(undef, range_dim, n_vertices)
-    cells = Vector{WriteVTK.MeshCell}(undef, n_total_cells)
-    num_components = binomial(manifold_dim, form_rank)
-    if form_rank == 1 && manifold_dim == 2
-        point_data = zeros(3, n_vertices) # 1-forms in 2D are plotted as 3D vector fields
-    else
-        point_data = zeros(num_components, n_vertices)
-    end
-
-    vertex_offset = 0
-    dξ = 1.0 / n_subcells
-    subcell_cartesian_idx = CartesianIndices(Tuple(n_subcells * ones(Int, manifold_dim)))
-    for element_id in 1:num_elements
-        for subcell_id in 1:(n_total_subscells)
-            ξ_shift_per_dir = dξ .* (Tuple(subcell_cartesian_idx[subcell_id]) .- 1)
-            ξ = Points.TensorProductPoints(
-                Tuple(ξ_shift_per_dir[i] .+ dξ .* ξ_ref_per_dir for i in 1:manifold_dim)
-            )
-
-            # evaluate geometry and rearrange
-            vertices[:, vertex_offset .+ (1:n_vertices_per_subcell)] .= @view (Geometry.evaluate(
-                geometry, element_id, ξ
-            ))'[
-                :, I_ref
-            ]
-
-            # Compute data to plot
-            if form_rank == 0
-                point_data[:, vertex_offset .+ (1:n_vertices_per_subcell)] .= @view hcat(
-                    Forms.evaluate(form, element_id, ξ)[1]...
-                )'[
-                    :, I_ref
-                ]
-
-            elseif form_rank == manifold_dim
-                point_data[:, vertex_offset .+ (1:n_vertices_per_subcell)] .= @view hcat(
-                    Forms.evaluate(Forms.Hodge(form), element_id, ξ)[1]...
-                )'[
-                    :, I_ref
-                ]
-
-            elseif form_rank == 1 || (form_rank == 2 && manifold_dim == 3)
-                # 1-forms are plotted as their vector proxy: the sharp followed by the
-                # push-forward. 2-forms in 3D are plotted as the vector proxy of their Hodge
-                # star, a 1-form.
-                vector_form = form_rank == 1 ? form : Forms.Hodge(form)
-                vector_proxy = Forms.evaluate_sharp_pushforward(vector_form, element_id, ξ)[1]
-                if range_dim == 2
-                    point_data[:, vertex_offset .+ (1:n_vertices_per_subcell)] .= @view vcat(
-                        hcat(reduce.(+, vector_proxy, dims=2)...)',
-                        zeros(1, n_vertices_per_subcell),
-                    )[
-                        :, I_ref
-                    ]
-                elseif range_dim == 3
-                    point_data[:, vertex_offset .+ (1:n_vertices_per_subcell)] .= @view hcat(
-                        reduce.(+, vector_proxy, dims=2)...
-                    )'[
-                        :, I_ref
-                    ]
-                end
-            end
-
-            if !isnothing(offset)
-                point_data[:, vertex_offset .+ (1:n_vertices_per_subcell)] .-= offset(
-                    vertices[:, vertex_offset .+ (1:n_vertices_per_subcell)]'
-                )'
-            end
-
-            # Add cell
-            cell_idx = (element_id - 1) * (n_total_subscells) + subcell_id
-            if manifold_dim == 1
-                cells[cell_idx] = WriteVTK.MeshCell(
-                    WriteVTK.VTKCellTypes.VTK_LAGRANGE_CURVE,
-                    collect((vertex_offset + 1):(vertex_offset + n_vertices_per_subcell)),
-                )
-            elseif manifold_dim == 2
-                cells[cell_idx] = WriteVTK.MeshCell(
-                    WriteVTK.VTKCellTypes.VTK_LAGRANGE_QUADRILATERAL,
-                    collect((vertex_offset + 1):(vertex_offset + n_vertices_per_subcell)),
-                )
-            else
-                cells[cell_idx] = WriteVTK.MeshCell(
-                    WriteVTK.VTKCellTypes.VTK_LAGRANGE_HEXAHEDRON,
-                    collect((vertex_offset + 1):(vertex_offset + n_vertices_per_subcell)),
-                )
-            end
-
-            vertex_offset += (degree + 1)^manifold_dim  # add the number of interior vertices added
+    # 1-forms in 2D are plotted as 3D vector fields
+    num_components =
+        form_rank == 1 && manifold_dim == 2 ? 3 : binomial(manifold_dim, form_rank)
+    vertices, point_data, cells = _collect_blocks(
+        geometry, global_points
+    ) do element_id, ξ, vertex_order, element_vertices
+        data = _evaluate_point_data(
+            form, element_id, ξ, vertex_order, num_components, range_dim
+        )
+        if !isnothing(offset)
+            data .-= offset(element_vertices')'
         end
+
+        return data
     end
+    point_data = reshape(point_data, num_components, :)
 
     WriteVTK.vtk_grid(
         vtk_filename,
@@ -329,99 +157,225 @@ function _plot(
         return vtk[Forms.get_label(form), WriteVTK.VTKPointData()] = point_data
     end
 
-    ###################################
-    ### EXPORT EDGE WIREFRAME
-    ###################################
-
     if manifold_dim > 1 && subcell_wireframe
-        if manifold_dim == 2
-            edge_ordering = quadrilateral_edge_ordering()
-            corner_vertices = reference_quadrilateral_corner_vertices()
-        elseif manifold_dim == 3
-            edge_ordering = hexahedron_edge_ordering()
-            corner_vertices = reference_hexahedron_corner_vertices()
-        end
-        I_ref = node_ordering("line", degree)
+        _export_wireframe(
+            geometry, global_points, vtk_filename * "_wireframe.vtu", ascii, compress
+        )
+    end
+end
 
-        n_edges_per_element = length(edge_ordering)
-        n_total_edges = num_elements * n_subcells * n_edges_per_element
-        n_vertices_per_subedge = degree + 1
-        n_vertices_on_edges = n_total_edges * n_vertices_per_subedge
+"""
+    _collect_blocks(
+        [point_data_function,]
+        geometry::Geometry.AbstractGeometry,
+        global_points::AbstractGlobalPoints,
+    )
 
-        vertices_on_edges = Array{Float64, 2}(undef, range_dim, n_vertices_on_edges)
-        edges = Vector{WriteVTK.MeshCell}(undef, n_total_edges)
+Evaluate `geometry` at the points of every [`CellBlock`](@ref) of `global_points` and
+collect the VTK cells.
 
-        vertex_offset = 0
-        dξ = 1.0 / n_subcells
-        subcell_cartesian_idx = CartesianIndices(Tuple(n_subcells * ones(Int, 1)))
+`point_data_function(element_id, ξ, vertex_order, element_vertices)` returns the point data
+(as a `num_components × num_vertices` matrix) of the vertices `element_vertices`, which are
+the (reordered) evaluations of the canonical points `ξ`.
 
-        for element_idx in 1:num_elements
-            for edge_idx in 1:n_edges_per_element
-                # corner vertices that form this edge
-                edge_verts = [corner_vertices[i] for i in edge_ordering[edge_idx]]
-                # step size along the edge
-                dξ_edge = dξ .* (edge_verts[2] .- edge_verts[1])
-                # reference coordinates along the edge
-                ξ_ref_scaled = Tuple(
-                    (dξ_edge[i] > 0.0) ? (dξ .* ξ_ref_per_dir) : [edge_verts[1][i] * 1.0]
-                    for i in 1:manifold_dim
+Returns the `range_dim × num_vertices` matrix of vertices, the flattened point data and the
+cells.
+"""
+function _collect_blocks(
+    point_data_function::Union{Nothing, Function},
+    geometry::Geometry.AbstractGeometry,
+    global_points::AbstractGlobalPoints,
+)
+    range_dim = Geometry.get_image_dim(geometry)
+    vertices = Float64[]
+    point_data = Float64[]
+    cells = WriteVTK.MeshCell[]
+    vertex_offset = 0
+    for element_id in 1:Geometry.get_num_elements(geometry)
+        for block in get_element_blocks(global_points, element_id)
+            num_vertices = get_num_vertices(block)
+            iszero(num_vertices) && continue
+
+            ξ = get_points(block)
+            vertex_order = get_vertex_order(block)
+            element_vertices = Geometry.evaluate(geometry, element_id, ξ)'[:, vertex_order]
+            append!(vertices, element_vertices)
+            if !isnothing(point_data_function)
+                append!(
+                    point_data,
+                    point_data_function(element_id, ξ, vertex_order, element_vertices),
                 )
+            end
 
-                for subcell_idx in 1:n_subcells
-                    ξ_shift_per_dir = dξ_edge .* (subcell_cartesian_idx[subcell_idx][1] - 1)
-                    ξ = Points.TensorProductPoints(
-                        ntuple(
-                            dim -> collect(ξ_shift_per_dir[dim] .+ ξ_ref_scaled[dim]),
-                            manifold_dim,
-                        ),
-                    )
-                    # evaluate geometry and rearrange
-                    vertices_on_edges[:, vertex_offset .+ (1:n_vertices_per_subedge)] .= @view (Geometry.evaluate(
-                        geometry, element_idx, ξ
-                    ))'[
-                        :, I_ref
-                    ]
+            for (cell_type, connectivity) in get_cells(block)
+                push!(cells, WriteVTK.MeshCell(cell_type, vertex_offset .+ connectivity))
+            end
 
-                    # Add cell
-                    cell_idx =
-                        (element_idx - 1) * (n_subcells * n_edges_per_element) +
-                        (edge_idx - 1) * n_subcells +
-                        subcell_idx
-                    edges[cell_idx] = WriteVTK.MeshCell(
+            vertex_offset += num_vertices
+        end
+    end
+
+    return reshape(vertices, range_dim, :), point_data, cells
+end
+
+function _collect_blocks(
+    geometry::Geometry.AbstractGeometry, global_points::AbstractGlobalPoints
+)
+    return _collect_blocks(nothing, geometry, global_points)
+end
+
+"""
+    _evaluate_point_data(
+        form::Forms.AbstractForm{manifold_dim, form_rank, 0},
+        element_id::Int,
+        ξ::Points.AbstractPoints,
+        vertex_order::Vector{Int},
+        num_components::Int,
+        range_dim::Int,
+    ) where {manifold_dim, form_rank}
+
+Return the values of `form` at the canonical points `ξ` of element `element_id`, as a
+`num_components × num_vertices` matrix with columns in `vertex_order`.
+
+0-forms are written as their values and top forms as the values of their Hodge star.
+1-forms are written as their vector proxy, and 2-forms in 3D as the vector proxy of their
+Hodge star; in 2D a zero third component is added. Any other form is written as zeros.
+"""
+function _evaluate_point_data(
+    form::Forms.AbstractForm{manifold_dim, form_rank, 0},
+    element_id::Int,
+    ξ::Points.AbstractPoints,
+    vertex_order::Vector{Int},
+    num_components::Int,
+    range_dim::Int,
+) where {manifold_dim, form_rank}
+    if form_rank == 0
+        return hcat(Forms.evaluate(form, element_id, ξ)[1]...)'[:, vertex_order]
+    elseif form_rank == manifold_dim
+        return hcat(Forms.evaluate(Forms.Hodge(form), element_id, ξ)[1]...)'[
+            :, vertex_order
+        ]
+    elseif form_rank == 1 || (form_rank == 2 && manifold_dim == 3)
+        # 1-forms are plotted as their vector proxy: the sharp followed by the
+        # push-forward. 2-forms in 3D are plotted as the vector proxy of their Hodge
+        # star, a 1-form.
+        vector_form = form_rank == 1 ? form : Forms.Hodge(form)
+        vector_proxy = Forms.evaluate_sharp_pushforward(vector_form, element_id, ξ)[1]
+        sharp_eval = hcat(reduce.(+, vector_proxy; dims=2)...)'
+        if range_dim == 2
+            return vcat(sharp_eval, zeros(1, size(sharp_eval, 2)))[:, vertex_order]
+        elseif range_dim == 3
+            return sharp_eval[:, vertex_order]
+        end
+    end
+
+    return zeros(num_components, length(vertex_order))
+end
+
+"""
+    _export_wireframe(
+        geometry::Geometry.AbstractGeometry{manifold_dim},
+        global_points::AbstractGlobalPoints{manifold_dim},
+        vtk_filename::String,
+        ascii,
+        compress,
+    ) where {manifold_dim}
+
+Write the subcell edges of `geometry` to the VTK file `vtk_filename`, as Lagrange curves of
+the plot degree of `global_points`. Only for `manifold_dim` 2 and 3. Cut elements are
+skipped.
+"""
+function _export_wireframe(
+    geometry::Geometry.AbstractGeometry{manifold_dim},
+    global_points::AbstractGlobalPoints{manifold_dim},
+    vtk_filename::String,
+    ascii,
+    compress,
+) where {manifold_dim}
+    if manifold_dim == 2
+        edge_ordering = quadrilateral_edge_ordering()
+        corner_vertices = reference_quadrilateral_corner_vertices()
+    elseif manifold_dim == 3
+        edge_ordering = hexahedron_edge_ordering()
+        corner_vertices = reference_hexahedron_corner_vertices()
+    end
+    n_subcells = get_num_subcells(global_points)
+    degree = get_plot_degree(global_points)
+    ξ_ref_per_dir = LinRange(0.0, 1.0, degree + 1)
+    I_ref = node_ordering(Val(1), degree)
+
+    range_dim = Geometry.get_image_dim(geometry)
+    vertices_on_edges = Float64[]
+    edges = WriteVTK.MeshCell[]
+    n_vertices_per_subedge = degree + 1
+    vertex_offset = 0
+    dξ = 1.0 / n_subcells
+    for element_idx in 1:Geometry.get_num_elements(geometry)
+        # Cut elements are skipped, since their edges extend outside of the plotted domain.
+        # This would require another algorithm to make the wireframe conforming to the level
+        # set.
+        is_cut(global_points, element_idx) && continue
+
+        for edge_verts_ids in edge_ordering
+            # corner vertices that form this edge
+            edge_verts = [corner_vertices[i] for i in edge_verts_ids]
+            # step size along the edge
+            dξ_edge = dξ .* (edge_verts[2] .- edge_verts[1])
+            # reference coordinates along the edge
+            ξ_ref_scaled = Tuple(
+                (dξ_edge[i] > 0.0) ? (dξ .* ξ_ref_per_dir) : [edge_verts[1][i] * 1.0] for
+                i in 1:manifold_dim
+            )
+
+            for subcell_idx in 1:n_subcells
+                ξ_shift_per_dir = dξ_edge .* (subcell_idx - 1)
+                ξ = Points.TensorProductPoints(
+                    ntuple(
+                        dim -> collect(ξ_shift_per_dir[dim] .+ ξ_ref_scaled[dim]),
+                        manifold_dim,
+                    ),
+                )
+                # evaluate geometry and rearrange
+                append!(
+                    vertices_on_edges,
+                    Geometry.evaluate(geometry, element_idx, ξ)'[:, I_ref],
+                )
+                push!(
+                    edges,
+                    WriteVTK.MeshCell(
                         WriteVTK.VTKCellTypes.VTK_LAGRANGE_CURVE,
                         collect(
                             (vertex_offset + 1):(vertex_offset + n_vertices_per_subedge)
                         ),
-                    )
+                    ),
+                )
 
-                    vertex_offset += (degree + 1)  # add the number of interior vertices added
-                end
+                vertex_offset += n_vertices_per_subedge
             end
         end
+    end
 
-        WriteVTK.vtk_grid(
-            vtk_filename * "_wireframe.vtu",
-            vertices_on_edges,
-            edges;
-            append=false,
-            ascii=ascii,
-            compress=compress,
-            vtkversion=:latest,
-        ) do vtk
-            return vtk.version == "2.2"
-        end
+    WriteVTK.vtk_grid(
+        vtk_filename,
+        reshape(vertices_on_edges, range_dim, :),
+        edges;
+        append=false,
+        ascii=ascii,
+        compress=compress,
+        vtkversion=:latest,
+    ) do vtk
+        return vtk.version == "2.2"
     end
 end
 
-function n_verts_between(n, frm, to)
-    """Places `n` vertices on the edge between `frm` and `to`"""
-    if n <= 0
-        return Vector{NTuple{3, Int}}(undef, 0) # empty
-    end
-    edge_verts = hcat(
-        collect.([LinRange(frm[i] * (n + 1), to[i] * (n + 1), n + 2) for i in 1:3])...
-    )
-    return [Tuple(Int.(edge_verts[i, :])) for i in 2:(n + 1)] # exclude start and end point
+"""
+    n_verts_between(n::Int, frm::NTuple{3, Int}, to::NTuple{3, Int})
+
+Place `n` equispaced vertices strictly between `frm` and `to`, in coordinates scaled by
+`n + 1` so that they are integers.
+"""
+function n_verts_between(n::Int, frm::NTuple{3, Int}, to::NTuple{3, Int})
+    return NTuple{3, Int}[ntuple(i -> frm[i] * (n + 1 - k) + to[i] * k, 3) for k in 1:n]
 end
 
 function reference_line_corner_vertices()
@@ -477,6 +431,7 @@ function number_quadrilateral(
             )
         end
     end
+
     # third: face
     e_x = corner_verts[2] .- corner_verts[1]
     e_y = corner_verts[4] .- corner_verts[1]
@@ -484,15 +439,17 @@ function number_quadrilateral(
         pos_y = corner_verts[1] .* order .+ (j .* e_y)
         for i in 1:num_verts_on_edge
             pos_yx = pos_y .+ (i .* e_x)
-            coords = vcat(coords, pos_yx)
+            push!(coords, pos_yx)
         end
     end
+
     # first: vertices
     coords = if !skip
-        vcat([corner_verts[i] .* order for i in eachindex(corner_verts)], coords) # add corners if not skipped
+        vcat([corner_verts[i] .* order for i in eachindex(corner_verts)], coords)
     else
-        coords # add corners if not skipped
-    end # add corners if not skipped
+        coords
+    end
+
     return coords
 end
 
@@ -561,7 +518,7 @@ function number_hexahedron(corner_verts::Vector{NTuple{3, Int}}, order::Int)
             pos_zy = pos_z .+ (j .* e_y)
             for i in 1:num_verts_on_edge
                 pos_zyx = pos_zy .+ (i .* e_x)
-                coords = vcat(coords, pos_zyx)
+                push!(coords, pos_zyx)
             end
         end
     end
@@ -581,24 +538,58 @@ function reduced_node_ordering(
     ] .+ 1
 end
 
-function node_ordering(element_type, order)
-    order = Int(order)
-    if order < 1 || order > 10
-        throw(ArgumentError("order must in interval [1, 10]"))
+"""
+    _check_node_ordering_degree(degree::Int)
+
+Throw an `ArgumentError` unless `1 ≤ degree ≤ 10`, the degrees supported by
+[`node_ordering`](@ref).
+"""
+function _check_node_ordering_degree(degree::Int)
+    if degree < 1 || degree > 10
+        throw(ArgumentError("degree must in interval [1, 10]"))
     end
-    if element_type == "line"
-        return reduced_node_ordering(
-            number_line(reference_line_corner_vertices(), order), 1, order
-        )
-    elseif element_type == "quadrilateral"
-        return reduced_node_ordering(
-            number_quadrilateral(reference_quadrilateral_corner_vertices(), order), 2, order
-        )
-    elseif element_type == "hexahedron"
-        return reduced_node_ordering(
-            number_hexahedron(reference_hexahedron_corner_vertices(), order), 3, order
-        )
-    else
-        throw(ArgumentError("Unknown element type '$element_type'"))
-    end
+
+    return nothing
+end
+
+"""
+    node_ordering(::Val{manifold_dim}, degree::Int) where {manifold_dim}
+
+The VTK ordering of the evaluation points of an `manifold_dim`-dimensional object with the
+given `degree`.
+"""
+function node_ordering(::Val{manifold_dim}, degree::Int) where {manifold_dim}
+    return throw(
+        ArgumentError(
+            LazyString(
+                "Paraview can only plot up to 3D geometries. Manifold dimension ",
+                manifold_dim,
+                " is not supported.",
+            ),
+        ),
+    )
+end
+
+function node_ordering(::Val{1}, degree::Int)
+    _check_node_ordering_degree(degree)
+
+    return reduced_node_ordering(
+        number_line(reference_line_corner_vertices(), degree), 1, degree
+    )
+end
+
+function node_ordering(::Val{2}, degree::Int)
+    _check_node_ordering_degree(degree)
+
+    return reduced_node_ordering(
+        number_quadrilateral(reference_quadrilateral_corner_vertices(), degree), 2, degree
+    )
+end
+
+function node_ordering(::Val{3}, degree::Int)
+    _check_node_ordering_degree(degree)
+
+    return reduced_node_ordering(
+        number_hexahedron(reference_hexahedron_corner_vertices(), degree), 3, degree
+    )
 end
