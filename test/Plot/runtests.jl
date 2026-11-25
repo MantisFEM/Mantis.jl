@@ -8,5 +8,8 @@ end
 @testset "FormPlot" begin
     include("FormPlotTests.jl")
 end
+@testset "ImmersedPoints" begin
+    include("ImmersedPointsTests.jl")
+end
 
 end
