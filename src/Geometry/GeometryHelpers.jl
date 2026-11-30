@@ -203,8 +203,14 @@ function create_immersed_geometry(
     background_geometry::AbstractGeometry, active_elements::Vector{Int}
 )
     active_info = Hierarchical.ActiveInfo([active_elements, Int[]])
-    scaling = Hierarchical.Scaling(background_geometry)
-
+    scaling = Hierarchical.Scaling(
+        background_geometry,
+        background_geometry,
+        Hierarchical.Relations(
+            Hierarchical.RelationExplicit{Hierarchical.PC}(i -> i),
+            Hierarchical.RelationExplicit{Hierarchical.CP}(i -> i),
+        ),
+    )
     return HierarchicalGeometry(active_info, [scaling])
 end
 

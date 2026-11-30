@@ -2,7 +2,7 @@ using Mantis
 
 using Test
 
-EXPORT = false
+EXPORT = true
 
 function integrate_volume(
     geometry::Geometry.AbstractGeometry{manifold_dim}, quadrature
