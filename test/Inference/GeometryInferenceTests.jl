@@ -210,6 +210,28 @@ const xi_11D_set = Points.PointSet((
 @test_opt Geometry.create_curvilinear_square((0.0, 0.0), (1.0, 1.0), (3, 4); c=0.2)
 @test_opt Geometry.create_curvilinear_mapping((0.0, 0.0, 0.0), (1.0, 1.0, 1.0), 0.2)
 
+# Patch geometries, from 2D to 3D parent geometries (1D parents are not supported).
+for factor_num_elements in [(3, 2), (3, 2, 2)]
+    parent_dim = length(factor_num_elements)
+    parent_geometry = Geometry.create_cartesian_box(
+        ntuple(_ -> 0.0, parent_dim), ntuple(_ -> 1.0, parent_dim), factor_num_elements
+    )
+    @test_opt Geometry.PatchGeometry(parent_geometry)
+    patch_geometry = Geometry.PatchGeometry(parent_geometry)
+    @test_opt Geometry.parent_to_elements(patch_geometry, 2)
+    @test_opt Geometry.element_to_parents(patch_geometry, 3)
+    @test_opt Geometry.is_boundary_element(patch_geometry, 3)
+    @test_opt Geometry.share_element(patch_geometry, 1, 2)
+    @test_opt Geometry.get_shared_element(patch_geometry, 1, 2)
+    @test_opt Geometry.get_shared_local_elements(patch_geometry, 1, 2)
+    if parent_dim > 1
+        xi = parent_dim == 2 ? xi_1D : xi_2D
+        @test_opt Geometry.evaluate(patch_geometry, 3, xi)
+        @test_opt Geometry.jacobian(patch_geometry, 3, xi)
+        @test_opt Geometry.hessian(patch_geometry, 3, xi)
+    end
+end
+
 for geo in geos
     # Note that JET only uses the types of the inputs, so which numbers we pick
     # here is irrelevant.

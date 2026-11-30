@@ -629,6 +629,7 @@ function get_factor_evaluation_points(
 end
 
 include("CartesianGeometry.jl")
+include("PatchGeometry.jl")
 include("DiscreteGeometry.jl")
 include("MappedGeometry.jl")
 include("TensorProductGeometry.jl")
