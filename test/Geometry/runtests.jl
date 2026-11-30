@@ -2,6 +2,9 @@ module GeometryTests
 
 using Test
 
+@testset "PatchGeometry" begin
+    include("PatchGeometryTests.jl")
+end
 @testset "CartesianGeometry" begin
     include("CartesianGeometryTests.jl")
 end
