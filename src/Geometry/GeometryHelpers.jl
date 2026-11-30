@@ -297,3 +297,10 @@ function element_identification(
 
     return active_elements, cut_elements
 end
+
+function cut_facets(patch::Mesh.PatchTopology, cut_elements)
+    return union(
+        el -> (el ? Mesh.element_to_facets(patch, el) : Int[]) for
+        el in 1:length(cut_facets())
+    )
+end
