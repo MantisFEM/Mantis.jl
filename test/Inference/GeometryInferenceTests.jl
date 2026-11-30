@@ -210,6 +210,18 @@ const xi_11D_set = Points.PointSet((
 @test_opt Geometry.create_curvilinear_square((0.0, 0.0), (1.0, 1.0), (3, 4); c=0.2)
 @test_opt Geometry.create_curvilinear_mapping((0.0, 0.0, 0.0), (1.0, 1.0, 1.0), 0.2)
 
+# Patch topologies, 1D to 3D.
+for factor_num_elements in [(3,), (3, 2), (3, 2, 2)]
+    @test_opt Geometry.PatchTopology(factor_num_elements)
+    topology = Geometry.PatchTopology(factor_num_elements)
+    @test_opt Geometry.element_to_facets(topology, 2)
+    @test_opt Geometry.facet_to_elements(topology, 3)
+    @test_opt Geometry.is_boundary_facet(topology, 3)
+    @test_opt Geometry.share_facet(topology, 1, 2)
+    @test_opt Geometry.get_shared_facet(topology, 1, 2)
+    @test_opt Geometry.get_shared_local_facets(topology, 1, 2)
+end
+
 for geo in geos
     # Note that JET only uses the types of the inputs, so which numbers we pick
     # here is irrelevant.

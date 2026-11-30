@@ -628,6 +628,7 @@ function get_factor_evaluation_points(
     return throw(MethodError(get_factor_evaluation_points, (geometry, xi)))
 end
 
+include("PatchTopology.jl")
 include("CartesianGeometry.jl")
 include("DiscreteGeometry.jl")
 include("MappedGeometry.jl")
