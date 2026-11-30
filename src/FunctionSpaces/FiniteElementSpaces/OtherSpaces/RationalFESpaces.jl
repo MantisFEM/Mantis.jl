@@ -94,16 +94,21 @@ function evaluate(
     basis_indices = get_basis_indices(space.function_space, element_id)
     n_eval = Points.get_num_points(xi)
 
-    # Compute the rational basis functions and their derivatives
-    for j in 0:nderivatives
-        if j == 0
-            # Compute the weight
-            temp =
-                homog_basis[1][1][1] * LinearAlgebra.Diagonal(space.weights[basis_indices])
-            weight = reshape(sum(temp; dims=2), n_eval)
-            # Rationalize with the weights
-            homog_basis[1][1][1] .= LinearAlgebra.Diagonal(weight) \ temp
-        elseif j == 1
+    if nderivatives > 1
+        error(
+            LazyString(
+                "Only derivatives of rational spaces up to order 1 have been ",
+                "implemented. You asked for derivatives up to order ",
+                nderivatives,
+                ".",
+            ),
+        )
+    end
+
+    for j in nderivatives:-1:0
+        # First compute the derivatives, then the values. This is needed because
+        # `homog_basis` is overwritten, and the values are needed for the derivative.
+        if j == 1
             der_keys = integer_sums(j, Val(manifold_dim))
             for key in der_keys
                 # Get the location where the derivative is stored
@@ -122,8 +127,13 @@ function evaluate(
                     LinearAlgebra.Diagonal(weight) \ dtemp -
                     LinearAlgebra.Diagonal(dweight ./ weight .^ 2) * temp
             end
-        elseif j > 1
-            error("Derivatives of rational spaces of order $j not implemented")
+        elseif j == 0
+            # Compute the weight
+            temp =
+                homog_basis[1][1][1] * LinearAlgebra.Diagonal(space.weights[basis_indices])
+            weight = reshape(sum(temp; dims=2), n_eval)
+            # Rationalize with the weights
+            homog_basis[1][1][1] .= LinearAlgebra.Diagonal(weight) \ temp
         end
     end
 
