@@ -191,15 +191,22 @@ end
 
 function get_factor_evaluation_points(
     geometry::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries},
-    xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches, num_geometries}
+    xi::P,
+) where {
+    manifold_dim,
+    image_dim,
+    num_patches,
+    num_geometries,
+    P <: Points.AbstractPoints{manifold_dim},
+}
     factor_manifold_indices = get_factor_manifold_indices(geometry)
     input_points = Points.get_input_points(xi)
+    constructor = Base.typename(P).wrapper
     factor_xi = ntuple(num_geometries) do geo
         factor_indices = factor_manifold_indices[geo]
         factor_range = factor_indices[1]:factor_indices[end]
 
-        return Points.TensorProductPoints(input_points[factor_range])
+        return constructor(input_points[factor_range])
     end
 
     return factor_xi

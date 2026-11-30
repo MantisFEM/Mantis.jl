@@ -571,7 +571,7 @@ end
 function get_local_basis(
     space::TensorProductSpace{manifold_dim},
     element_id::Int,
-    xi::Points.AbstractPoints{manifold_dim},
+    xi::Points.TensorProductPoints{manifold_dim},
     nderivatives::Int=0,
     component_id::Int=1,
 ) where {manifold_dim}
@@ -579,14 +579,12 @@ function get_local_basis(
     factor_local_basis = get_factor_local_basis(space, element_id, xi, nderivatives)
     num_spaces = get_num_spaces(space)
     factor_sizes = ntuple(space -> size(factor_local_basis[space][1][1][1]), num_spaces)
-    num_points = Points.get_num_points(xi)
-    num_basis = get_num_basis(space, element_id)
     local_basis = Vector{Vector{Vector{Matrix{Float64}}}}(undef, nderivatives + 1)
     for der_order in 0:nderivatives
         num_der_ids = GeneralHelpers.num_der_indices(manifold_dim, der_order)
         # `TensorProductSpace` is only allowed 1 component.
         local_basis[der_order + 1] = [
-            [Matrix{Float64}(undef, (num_points, num_basis))] for _ in 1:num_der_ids
+            Vector{Matrix{Float64}}(undef, 1) for _ in 1:num_der_ids
         ]
     end
 
@@ -619,6 +617,57 @@ function get_local_basis(
     return local_basis
 end
 
+function get_local_basis(
+    space::TensorProductSpace{manifold_dim},
+    element_id::Int,
+    xi::Points.AbstractPoints{manifold_dim},
+    nderivatives::Int,
+) where {manifold_dim}
+    factor_local_basis = get_factor_local_basis(space, element_id, xi, nderivatives)
+    num_spaces = get_num_spaces(space)
+    factor_sizes = ntuple(space -> size(factor_local_basis[space][1][1][1]), num_spaces)
+    num_points = Points.get_num_points(xi)
+    num_basis = get_num_basis(space, element_id)
+    local_basis = Vector{Vector{Vector{Matrix{Float64}}}}(undef, nderivatives + 1)
+    for der_order in 0:nderivatives
+        num_der_ids = GeneralHelpers.num_der_indices(manifold_dim, der_order)
+        # `TensorProductSpace` is only allowed 1 component.
+        local_basis[der_order + 1] = [
+            [Matrix{Float64}(undef, (num_points, num_basis))] for _ in 1:num_der_ids
+        ]
+    end
+
+    der_keys = integer_sums(0, nderivatives, Val(manifold_dim))
+    factor_manifold_indices = get_factor_manifold_indices(space)
+    der_keys = integer_sums(0, nderivatives, Val(manifold_dim))
+    factor_eval = ntuple(space -> Matrix{Float64}(undef, factor_sizes[space]), num_spaces)
+    space_der_order = zeros(Int, num_spaces)
+    space_der_id = zeros(Int, num_spaces)
+    for key in der_keys
+        der_order = sum(key)
+        der_id = get_derivative_idx(key)
+        for space in 1:num_spaces
+            space_der_order, space_der_id = _get_key_info(
+                key, factor_manifold_indices, space
+            )
+            space_eval = factor_local_basis[space][space_der_order + 1][space_der_id][1]
+            factor_eval[space] .= space_eval
+        end
+
+        if num_spaces == 1
+            local_basis[der_order + 1][der_id][1] .= factor_eval[1]
+        else
+            for point in axes(local_basis[der_order + 1][der_id][1], 1)
+                @views local_basis[der_order + 1][der_id][1][point, :] .= kron(
+                    (factor_eval[space][point, :] for space in num_spaces:-1:1)...
+                )
+            end
+        end
+    end
+
+    return local_basis
+end
+
 function get_factor_derivative_key(
     key::NTuple{manifold_dim, Int}, factor_indices, factor_id::Int
 ) where {manifold_dim}
@@ -635,16 +684,12 @@ function evaluate(
     nderivatives::Int=0,
 ) where {manifold_dim}
     basis_indices = get_basis_indices(space, element_id)
-    num_basis = length(basis_indices)
     factor_eval = get_factor_evaluations(space, element_id, xi, nderivatives)
-    num_points = Points.get_num_points(xi)
     eval = Vector{Vector{Vector{Matrix{Float64}}}}(undef, nderivatives + 1)
     for der_order in 0:nderivatives
         num_der_ids = GeneralHelpers.num_der_indices(manifold_dim, der_order)
         # `TensorProductSpace` is only allowed 1 component.
-        eval[der_order + 1] = [
-            [Matrix{Float64}(undef, (num_points, num_basis))] for _ in 1:num_der_ids
-        ]
+        eval[der_order + 1] = [Vector{Matrix{Float64}}(undef, 1) for _ in 1:num_der_ids]
     end
 
     factor_manifold_indices = get_factor_manifold_indices(space)
@@ -657,9 +702,9 @@ function evaluate(
         der_id = get_derivative_idx(key)
         _update_key_info!(space_der_order, space_der_id, key, factor_manifold_indices)
         if num_spaces == 1
-            eval[der_order + 1][der_id][1] .= factor_eval[1][space_der_order[1] + 1][space_der_id[1]][1]
+            eval[der_order + 1][der_id][1] = factor_eval[1][space_der_order[1] + 1][space_der_id[1]][1]
         else
-            eval[der_order + 1][der_id][1] .= kron(
+            eval[der_order + 1][der_id][1] = kron(
                 (
                     factor_eval[space][space_der_order[space] + 1][space_der_id[space]][1]
                     for space in num_spaces:-1:1
@@ -703,7 +748,7 @@ function evaluate(
             eval[der_order + 1][der_id][1] .= factor_eval[1][space_der_order[1] + 1][space_der_id[1]][1]
         else
             for point in axes(eval[der_order + 1][der_id][1], 1)
-                eval[der_order + 1][der_id][1][point, :] .= kron(
+                @views eval[der_order + 1][der_id][1][point, :] .= kron(
                     (
                         factor_eval[space][space_der_order[space] + 1][space_der_id[space]][1][
                             point, :,

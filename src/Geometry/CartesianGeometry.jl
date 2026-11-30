@@ -203,16 +203,16 @@ function get_factor_manifold_indices(::CartesianGeometry{manifold_dim}) where {m
 end
 
 function get_factor_evaluation_points(
-    geometry::CartesianGeometry{manifold_dim, image_dim, num_patches},
-    xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches}
+    geometry::CartesianGeometry{manifold_dim, image_dim, num_patches}, xi::P
+) where {manifold_dim, image_dim, num_patches, P <: Points.AbstractPoints{manifold_dim}}
     factor_manifold_indices = get_factor_manifold_indices(geometry)
     factor_points = Points.get_input_points(xi)
+    constructor = Base.typename(P).wrapper
     factor_xi = ntuple(manifold_dim) do geo
         factor_indices = factor_manifold_indices[geo]
         factor_range = factor_indices[1]:factor_indices[end]
 
-        return Points.TensorProductPoints(factor_points[factor_range])
+        return constructor(factor_points[factor_range])
     end
 
     return factor_xi
