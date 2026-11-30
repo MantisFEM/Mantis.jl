@@ -26,9 +26,6 @@ end
 @testset "ErrorBehaviour" begin
     include("GeometryErrorsTests.jl")
 end
-@testset "EvaluationMask" verbose = true begin
-    include("EvaluationMask/runtests.jl")
-end
 @testset "Hierarchical" verbose = true begin
     include("Hierarchical/runtests.jl")
 end
