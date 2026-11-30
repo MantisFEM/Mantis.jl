@@ -817,8 +817,6 @@ end
 include("CartesianGeometry.jl")
 include("MappedGeometry.jl")
 include("TensorProductGeometry.jl")
-include("EvaluationMask/EvaluationMask.jl")
-include("MaskedGeometry.jl")
 include("UnstructuredGeometry.jl")
 include("Metric.jl")
 include("SkeletonGeometry.jl")
