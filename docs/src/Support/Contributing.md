@@ -62,15 +62,19 @@ others are specific for each case.
 4. When creating a pull-request, give a brief explanation what your intent is with the
    contribution. This should be only one or two sentences; the commit messages should handle
    the rest! Also, please add all relevant labels to make it immediately obvious what the
-   intent of the pull-request is. Finally, all pull-requests should have `dev` as the base
-   branch.
-5. One of the rules in our repository is that we require commits to be signed. If you are
+   intent of the pull-request is. Finally, 
+5. Most pull-requests should have `dev` as the base branch. The default when creating a
+   pull-request is `main`, so you will have to change this. The only exception to `dev` is
+   when pull-requests are dependent on one-another, in which case they can be stacked by
+   pointing base to the right dependency.
+6. One of the rules in our repository is that we require commits to be signed. If you are
    already doing that, great. If not, you can read about why it is important, and how to set
    it up [here](https://git-scm.com/book/en/v2/Git-Tools-Signing-Your-Work).
-6. Contributions that use large-language models (LLMs) should be clearly labeled. The
-   accepted way to do this is by adding the LLM used as a coauthor of the pull-request.
-   Additionally, the commit message should make clear how the LLM was used, by separately
-   listing the changes that were made by the commit author and the LLM, respectively.
+7. Contributions that use large-language models (LLMs) should be clearly labeled. The
+   accepted way to do this is by adding, to each commit where an LLM was used, the model as
+   a coauthor. Additionally, the commit message should make clear how the LLM was used, by
+   separately listing the changes that were made by the commit author and the LLM,
+   respectively.
 
 ### Specific guidelines
 
@@ -179,30 +183,34 @@ straight to the part that concerns your contribution.
    ````
 4. It is not possible to automatically deploy the hosted documentation of `Mantis` in
    pull-requests originating from someone without write access to the repository, due to
-   security restrictions from GitHub. Therefore, while waiting for a maintainer to approve
-   the deployment workflow, we suggest you preview the documentation locally, to make sure
-   everything looks as intended.
+   security restrictions from GitHub. Therefore, we suggest you preview the documentation
+   locally, to make sure everything looks as intended.
    First, build the documentation to make sure it is up-to-date:
    ```bash
    cd docs/
    julia --project=. make.jl
    ```
-   After the command finishes successfully (which may take some time, especially the `ExpandTemplates: expanding markdown templates.`-step), you can then deploy it:
+   After the command finishes successfully (which may take some time, especially the
+   `ExpandTemplates: expanding markdown templates.`-step), you can then deploy it:
    ```bash
-   npm run docs:preview
+   npm run docs:dev
    ```
-   ::: details A note on quirky software
+   :::: details A note on Windows and NixOS
 
    Installing Node.js can be somewhat tricky at times, especially on Windows. We refer the
    reader to the official [install guide](https://nodejs.org/en/download) for more details.
 
-   Windows users will also have to run npm locally to complete the build, as detailed in the next box.
+   Windows users will also have to run npm locally to complete the build, as detailed in the
+   next box.
 
    ::: details Windows: using npm to build the docs
 
-   On windows, the documentation build process terminates earlier than on other operating systems.
-   When inspecting the build output, you will see that DocumenterVitepress detected that you are on Windows.
-   It will indicate the commands that you need to run from within the docs folder (which require npm to be installed, see above).
+   On Windows, the documentation build process terminates earlier than on other operating
+   systems.
+   When inspecting the build output, you will see that DocumenterVitepress detected that you
+   are on Windows.
+   It will indicate the commands that you need to run from within the docs folder (which
+   require npm to be installed, see above).
    These are   
    ```bash
    npm run docs:build
@@ -216,15 +224,13 @@ straight to the part that concerns your contribution.
 
    :::
 
-   If you run into errors about dependencies not being found at certain locations, you may have to create a separate environment to build the docs. 
-   This is explained in the next box.
-
-   ::: details NixOS
-   
    Also, for operating systems that do not allow running dynamically linked executables, or
    that do not follow Filesystem Hierarchy Standard (FHS), such as NixOS, some minor tweaks
    are needed before running the commands above. These are required because some Julia
    packages assume the FHS in their methods.
+
+   ::: details NixOS
+   
    In NixOS, you can either follow the solutions listed
    [here](https://nix.dev/permalink/stub-ld), or the steps below for a more local fix.
    First, create a directory parallel to the folder containing the `Mantis` source code
@@ -237,17 +243,29 @@ straight to the part that concerns your contribution.
    julia --project=my_docs -e 'using Pkg; Pkg.develop(url="mantis"); Pkg.add("Git_jll"); Pkg.add("FFMPEG_jll"); Pkg.add("NodeJS_20_jll")'
    ```
    The `NodeJS_20_jll` version above may be out-of-date, so check the current version being
-   used. You should now be able to build the documentation by running, from inside
-   `mantis/docs/`
+   used.
+   This way, you can correct the paths that these packages use for their executables, by
+   creating `my_docs/LocalPreferences.toml` with a similar content:
+   ```
+   [Git_jll]
+   git_path = "/run/current-system/sw/bin/git"
+
+   [FFMPEG_jll]
+   ffmpeg_path = "/run/current-system/sw/bin/ffmpeg"
+
+   [NodeJS_20_jll]
+   node_path = "/run/current-system/sw/bin/node"
+   ```
+   You should now be able to build the documentation by running, from inside `mantis/docs/`,
    ```bash
    julia --project=../../my_docs make.jl
    ```
    Finally, you should also be able to deploy normally using
    ```bash
-   npm run docs:preview
+   npm run docs:dev
    ```
    You can now view the documentation using your browser.
    
    :::
 
-   :::
+   ::::
