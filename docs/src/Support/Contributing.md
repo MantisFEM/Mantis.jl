@@ -187,7 +187,7 @@ straight to the part that concerns your contribution.
    cd docs/
    julia --project=. make.jl
    ```
-   After the command finishes successfully, you can then deploy it:
+   After the command finishes successfully (which may take some time, especially the `ExpandTemplates: expanding markdown templates.`-step), you can then deploy it:
    ```bash
    npm run docs:preview
    ```
@@ -196,6 +196,31 @@ straight to the part that concerns your contribution.
    Installing Node.js can be somewhat tricky at times, especially on Windows. We refer the
    reader to the official [install guide](https://nodejs.org/en/download) for more details.
 
+   Windows users will also have to run npm locally to complete the build, as detailed in the next box.
+
+   ::: details Windows: using npm to build the docs
+
+   On windows, the documentation build process terminates earlier than on other operating systems.
+   When inspecting the build output, you will see that DocumenterVitepress detected that you are on Windows.
+   It will indicate the commands that you need to run from within the docs folder (which require npm to be installed, see above).
+   These are   
+   ```bash
+   npm run docs:build
+   ```
+   followed by
+   ```bash
+   npm run docs:dev
+   ```
+   The last command will provide you with a link. 
+   Open this link in your browser to view the docs.
+
+   :::
+
+   If you run into errors about dependencies not being found at certain locations, you may have to create a separate environment to build the docs. 
+   This is explained in the next box.
+
+   ::: details NixOS
+   
    Also, for operating systems that do not allow running dynamically linked executables, or
    that do not follow Filesystem Hierarchy Standard (FHS), such as NixOS, some minor tweaks
    are needed before running the commands above. These are required because some Julia
@@ -221,4 +246,8 @@ straight to the part that concerns your contribution.
    ```bash
    npm run docs:preview
    ```
+   You can now view the documentation using your browser.
+   
+   :::
+
    :::
