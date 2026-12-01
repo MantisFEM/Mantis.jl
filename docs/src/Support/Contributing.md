@@ -1,9 +1,8 @@
 # Contribution Guide
 
-Thanks for your interest in contributing to `Mantis`! We appreciate you taking the time
-to read this guide so that your efforts can be implemented into `Mantis` as easily as
-possible. All contributions are welcome; so, if you are in doubt that your contribution is
-too small or trivial, opt for creating a pull-request.
+Thanks for your interest in contributing to `Mantis`! We appreciate you taking the time to
+read this guide. All contributions are welcome; so, if you are in doubt whether your
+contribution is too small or trivial, opt for creating a pull-request.
 
 To make sure your contribution has the highest chance of being merged, please **read this
 guide completely and carefully**.
@@ -11,7 +10,7 @@ guide completely and carefully**.
 ## First steps
 
 The first thing you should do is double-check that whatever you are proposing does not
-already exist and is not already an issue or pull-request.
+already exist in the form of an issue or pull-request.
 If an issue does exist but no associated pull-request to address it, then, when you get to
 the point of creating your pull-request, please link back to the relevant issue.
 If a pull-request also exists, you can just add your contribution directly to it.
@@ -51,23 +50,27 @@ others are specific for each case.
    Please try as best as possible to adhere to the conventions of this guide.
    We recommend you set up your language-server protocol (lsp) to automatically use the
    `.JuliaFormatter.toml` file in the `Mantis` repository and format the code accordingly,
-   for example whenever you save a file.
-   This will help you be consistent.
+   for example whenever you save a file. This will help you be consistent.
 2. Write informative commit messages. These don't need to explain every line of code, that's
    what diffs are for, but they should explain the overall change implemented in the commit.
    (For example, `feat: add new cool geometry` or `perf: reduce evaluate allocations`).
    Have a look at [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) for
    more information. This is what we follow.
 3. Make commits with a “single” purpose. This ties in nicely with the previous point. If you
-   have a single commit that adds a new feature, tests and documentation for it, and fix a
+   have a single commit that adds a new feature, tests and documentation for it, and fixes a
    typo somewhere, what identifier do you give it? `feat:`, `test:`, `doc:`? Who knows!
-4. When creating the pull-request, give a brief explanation what your intent is with the
+4. When creating a pull-request, give a brief explanation what your intent is with the
    contribution. This should be only one or two sentences; the commit messages should handle
    the rest! Also, please add all relevant labels to make it immediately obvious what the
-   intent of the pull-request is.
+   intent of the pull-request is. Finally, all pull-requests should have `dev` as the base
+   branch.
 5. One of the rules in our repository is that we require commits to be signed. If you are
    already doing that, great. If not, you can read about why it is important, and how to set
    it up [here](https://git-scm.com/book/en/v2/Git-Tools-Signing-Your-Work).
+6. Contributions that use large-language models (LLMs) should be clearly labeled. The
+   accepted way to do this is by adding the LLM used as a coauthor of the pull-request.
+   Additionally, the commit message should make clear how the LLM was used, by separately
+   listing the changes that were made by the commit author and the LLM, respectively.
 
 ### Specific guidelines
 
@@ -174,3 +177,48 @@ straight to the part that concerns your contribution.
    ```
    """
    ````
+4. It is not possible to automatically deploy the hosted documentation of `Mantis` in
+   pull-requests originating from someone without write access to the repository, due to
+   security restrictions from GitHub. Therefore, while waiting for a maintainer to approve
+   the deployment workflow, we suggest you preview the documentation locally, to make sure
+   everything looks as intended.
+   First, build the documentation to make sure it is up-to-date:
+   ```bash
+   cd docs/
+   julia --project=. make.jl
+   ```
+   After the command finishes successfully, you can then deploy it:
+   ```bash
+   npm run docs:preview
+   ```
+   ::: details A note on quirky software
+
+   Installing Node.js can be somewhat tricky at times, especially on Windows. We refer the
+   reader to the official [install guide](https://nodejs.org/en/download) for more details.
+
+   Also, for operating systems that do not allow running dynamically linked executables, or
+   that do not follow Filesystem Hierarchy Standard (FHS), such as NixOS, some minor tweaks
+   are needed before running the commands above. These are required because some Julia
+   packages assume the FHS in their methods.
+   In NixOS, you can either follow the solutions listed
+   [here](https://nix.dev/permalink/stub-ld), or the steps below for a more local fix.
+   First, create a directory parallel to the folder containing the `Mantis` source code
+   (here assumed to be `mantis/`):
+   ```bash
+   mkdir my_docs
+   ```
+   Next, develop `Mantis` and add the packages that require fixing:
+   ```bash
+   julia --project=my_docs -e 'using Pkg; Pkg.develop(url="mantis"); Pkg.add("Git_jll"); Pkg.add("FFMPEG_jll"); Pkg.add("NodeJS_20_jll")'
+   ```
+   The `NodeJS_20_jll` version above may be out-of-date, so check the current version being
+   used. You should now be able to build the documentation by running, from inside
+   `mantis/docs/`
+   ```bash
+   julia --project=../../my_docs make.jl
+   ```
+   Finally, you should also be able to deploy normally using
+   ```bash
+   npm run docs:preview
+   ```
+   :::
