@@ -130,6 +130,92 @@ for el in 1:1:FunctionSpaces.get_num_elements(TP)
     @test all(isapprox.(sum(TP_eval[1][1][1]; dims=2), 1.0))
 end
 
+############################################################################################
+#                          Local basis on unstructured point sets                          #
+############################################################################################
+
+function test_num_points(space, element_id, points, nderivatives)
+    num_points = Points.get_num_points(points)
+    local_basis = FunctionSpaces.get_local_basis(space, element_id, points, nderivatives)
+    evaluation, _ = FunctionSpaces.evaluate(space, element_id, points, nderivatives)
+    for der_order in 1:(nderivatives + 1)
+        for der_id in eachindex(local_basis[der_order])
+            @test size(local_basis[der_order][der_id][1], 1) == num_points
+            @test size(evaluation[der_order][der_id][1], 1) == num_points
+        end
+    end
+
+    return nothing
+end
+
+function test_equivalent_points(space, element_id, tp_points, equiv_points, nderivatives)
+    tp_local_basis = FunctionSpaces.get_local_basis(
+        space, element_id, tp_points, nderivatives
+    )
+    ps_local_basis = FunctionSpaces.get_local_basis(
+        space, element_id, equiv_points, nderivatives
+    )
+    tp_eval, tp_indices = FunctionSpaces.evaluate(
+        space, element_id, tp_points, nderivatives
+    )
+    ps_eval, ps_indices = FunctionSpaces.evaluate(
+        space, element_id, equiv_points, nderivatives
+    )
+    @test tp_indices == ps_indices
+    for der_order in 1:(nderivatives + 1)
+        for der_id in eachindex(tp_local_basis[der_order])
+            @test tp_local_basis[der_order][der_id][1] ==
+                ps_local_basis[der_order][der_id][1]
+            @test tp_eval[der_order][der_id][1] == ps_eval[der_order][der_id][1]
+        end
+    end
+
+    return nothing
+end
+
+patch1 = Geometry.CartesianGeometry([0.0, 0.5, 0.8, 0.9, 1.0])
+patch2 = Geometry.CartesianGeometry([0.0, 0.5, 0.6, 1.0])
+patch3 = Geometry.CartesianGeometry([0.0, 0.3, 1.0])
+# Different number of points per dimension to catch ordering errors.
+factor_points = (LinRange(0.0, 1.0, 3), LinRange(0.1, 0.9, 4), LinRange(0.0, 1.0, 5))
+unstructured_coords = collect(LinRange(0.05, 0.95, 7))
+for (deg1, deg2, deg3) in ((0, 1, 2), (2, 3, 1), (3, 2, 4))
+    local B1 = FunctionSpaces.BSplineSpace(
+        patch1, deg1, [-1, deg1 - 1, min(deg1 - 1, 0), deg1 - 1, -1]
+    )
+    local B2 = FunctionSpaces.BSplineSpace(patch2, deg2, [-1, deg2 - 1, deg2 - 1, -1])
+    local B3 = FunctionSpaces.BSplineSpace(patch3, deg3, [-1, deg3 - 1, -1])
+    spaces = (
+        FunctionSpaces.TensorProductSpace((B1, B2)),
+        FunctionSpaces.TensorProductSpace((B1, B2, B3)),
+        FunctionSpaces.TensorProductSpace((
+            FunctionSpaces.TensorProductSpace((B1, B2)), B3
+        )),
+        FunctionSpaces.TensorProductSpace((
+            B1, FunctionSpaces.TensorProductSpace((B2, B3))
+        )),
+    )
+    for space in spaces
+        manifold_dim = FunctionSpaces.get_manifold_dim(space)
+        tp_points = Points.TensorProductPoints(factor_points[1:manifold_dim])
+        equiv_points = Points.PointSet([point for point in tp_points])
+        unstructured_points = Points.PointSet(
+            ntuple(
+                k -> isodd(k) ? unstructured_coords : reverse(unstructured_coords),
+                manifold_dim,
+            ),
+        )
+        for element_id in 1:FunctionSpaces.get_num_elements(space)
+            for nderivatives in 0:2
+                test_num_points(space, element_id, unstructured_points, nderivatives)
+                test_equivalent_points(
+                    space, element_id, tp_points, equiv_points, nderivatives
+                )
+            end
+        end
+    end
+end
+
 # Constructor, property, and getters and setters tests -------------------------------------
 function basic_tests(space, answers, element_id=1, component_id=1)
     @test FunctionSpaces.get_manifold_dim(space) == answers[1]
