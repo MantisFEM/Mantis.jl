@@ -28,6 +28,8 @@ regularity conditions. Periodic spaces are a special case of GTBSplines for
     interfaces.
 - `ArgumentError`: If the minimal polynomial degree of any pair of adjacent spaces is less
     than the corresponding regularity condition.
+- `ArgumentError`: If the space is periodic (`regularity[end] > -1`) but has too few basis
+    functions to impose that regularity at the periodic interface.
 """
 struct GTBSplineSpace{num_patches, T, G, GP, TE, TI} <: AbstractFESpace{1, 1, num_patches}
     patch_spaces::T
@@ -284,6 +286,15 @@ end
 get_constructor_num_dofs_left(space::GTBSplineSpace) = space.num_dofs_left
 get_constructor_num_dofs_right(space::GTBSplineSpace) = space.num_dofs_right
 get_patch_interface_regularities(space::GTBSplineSpace) = space.regularity
+
+"""
+    is_periodic(space::GTBSplineSpace)
+
+Returns whether `space` is periodic, i.e. whether it imposes smoothness at the interface
+between its last and first patches (`regularity[end] > -1`). The constructor ensures that
+this smoothness is actually imposed; see [`GTBSplineSpace`](@ref).
+"""
+is_periodic(space::GTBSplineSpace) = last(get_patch_interface_regularities(space)) > -1
 
 function get_basis_integrals(
     space::GTBSplineSpace{num_patches}, element_id::Int
