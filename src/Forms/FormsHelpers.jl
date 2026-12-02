@@ -691,144 +691,79 @@ end
 """
     create_polar_spline_de_rham_complex(
         num_elements::NTuple{2, Int},
-        degrees::NTuple{2, Int},
-        regularities::NTuple{2, Int},
-        R::Float64;
-        refine::Bool=false,
-        geom_coeffs_tp::Union{Nothing, Array{Float64,3}}=nothing
+        section_spaces::NTuple{2, FunctionSpaces.AbstractCanonicalSpace},
+        regularities::NTuple{2, Int};
+        R::Float64=1.0,
+        two_poles::Bool=false,
+        box_sizes::NTuple{2, Float64}=(1.0, 1.0),
+        control_net::Union{Nothing, Array{Float64, 3}}=nothing,
     )
 
-Create a polar B-spline de Rham complex.
+Create a polar spline de Rham complex; see [Toshniwal2021](@cite).
+
+The complex is built on the polar data of `FunctionSpaces.create_polar_data`, with the
+univariate spaces `θ_space` and `ρ_space` of the polar data and their derivative spaces
+`dθ_space` and `dρ_space`:
+- 0-forms: `C1AtPole` functions on `θ_space ⊗ ρ_space`;
+- 1-forms: `GradientAtPole` functions on `dθ_space ⊗ ρ_space` and `θ_space ⊗ dρ_space`;
+- 2-forms: `VanishingAtPole` functions on `dθ_space ⊗ dρ_space`.
+Since the components of the forms are given in the parametric domain, the exterior
+derivative of the 0-forms is their parametric gradient, so it maps the 0-forms into the
+1-forms; the 1-forms are locally exact at the poles, so their exterior derivatives vanish at
+the poles.
 
 # Arguments
-- `num_elements::NTuple{2, Int}`: the number of elements in each direction.
-- `degrees::NTuple{2, Int}`: the degrees of the B-spline spaces.
-- `regularities::NTuple{2, Int}`: the regularities of the B-spline spaces.
-- `R::Float64`: the radius of the domain.
-- `refine::Bool=false`: whether to refine the domain.
-- `geom_coeffs_tp::Union{Nothing, Array{Float64,3}}=nothing`: the geometry coefficients.
+- `num_elements::NTuple{2, Int}`: The number of elements in the angular and radial
+    directions.
+- `section_spaces::NTuple{2, FunctionSpaces.AbstractCanonicalSpace}`: The section spaces in
+    the angular and radial directions. Alternatively, the polynomial degrees can be given,
+    in which case Bernstein polynomials are used.
+- `regularities::NTuple{2, Int}`: The regularities in the angular and radial directions.
+- `R::Float64=1.0`: The radius of the standard polar geometry.
+- `two_poles::Bool=false`: Whether the geometry has a second pole. The standard geometry is
+    then a sphere-like surface in ``\\mathbb{R}^3``.
+- `box_sizes::NTuple{2, Float64}=(1.0, 1.0)`: The sizes of the parametric domain.
+- `control_net::Union{Nothing, Array{Float64, 3}}=nothing`: The tensor-product control
+    net of the geometry. Defaults to the standard polar geometry.
 
 # Returns
-- `::Vector{AbstractFormSpace}`: the 3 form spaces of the complex.
-- `::Vector{NTuple{N,SparseMatrixCSC{Float64,Int}} where {N}}`: the global extraction operators.
-- `::NTuple{2, Array{Float64,3}}`: the geometry coefficients for the underlying tensor-product B-spline spaces.
+- `::Vector{AbstractFormSpace}`: The 0-, 1- and 2-form spaces of the complex.
 """
 function create_polar_spline_de_rham_complex(
     num_elements::NTuple{2, Int},
-    degrees::NTuple{2, Int},
+    section_spaces::Union{NTuple{2, Int}, NTuple{2, FunctionSpaces.AbstractCanonicalSpace}},
     regularities::NTuple{2, Int};
-    geom_coeffs_tp::Union{Nothing, Array{Float64, 3}}=nothing,
     R::Float64=1.0,
     two_poles::Bool=false,
     box_sizes::NTuple{2, Float64}=(1.0, 1.0),
-    refine::Bool=false,
+    control_net::Union{Nothing, Array{Float64, 3}}=nothing,
 )
-    return create_polar_spline_de_rham_complex(
+    polar_data = FunctionSpaces.create_polar_data(
         num_elements,
-        FunctionSpaces.Bernstein.(degrees),
+        section_spaces,
         regularities;
-        geom_coeffs_tp=geom_coeffs_tp,
         R=R,
         two_poles=two_poles,
         box_sizes=box_sizes,
-        refine=refine,
+        control_net=control_net,
     )
-end
-
-"""
-    create_polar_spline_de_rham_complex(
-        num_elements::NTuple{2, Int},
-        section_spaces::F,
-        regularities::NTuple{2, Int},
-        R::Float64;
-        refine::Bool=false,
-        geom_coeffs_tp::Union{Nothing, Array{Float64,3}}=nothing
-    ) where {F <: NTuple{2, FunctionSpaces.AbstractCanonicalSpace}}
-
-Create a polar B-spline de Rham complex.
-
-# Arguments
-- `num_elements::NTuple{2, Int}`: the number of elements in each direction.
-- `section_spaces::F`: the section spaces.
-- `regularities::NTuple{2, Int}`: the regularities of the B-spline spaces.
-- `R::Float64`: the radius of the domain.
-- `refine::Bool=false`: whether to refine the domain.
-- `geom_coeffs_tp::Union{Nothing, Array{Float64,3}}=nothing`: the geometry coefficients.
-
-# Returns
-- `::Vector{AbstractFormSpace}`: the 3 form spaces of the complex.
-- `::Vector{NTuple{N,SparseMatrixCSC{Float64,Int}} where {N}}`: the global extraction operators.
-- `::NTuple{2, Array{Float64,3}}`: the geometry coefficients for the underlying tensor-product B-spline spaces.
-"""
-function create_polar_spline_de_rham_complex(
-    num_elements::NTuple{2, Int},
-    section_spaces::F,
-    regularities::NTuple{2, Int};
-    R::Float64=1.0,
-    two_poles::Bool=false,
-    box_sizes::NTuple{2, Float64}=(1.0, 1.0),
-    # refine::Bool=false,
-) where {F <: NTuple{2, FunctionSpaces.AbstractCanonicalSpace}}
+    derivative_spaces = map(
+        FunctionSpaces.get_derivative_space,
+        FunctionSpaces.get_univariate_spaces(polar_data),
+    )
+    polar_spaces = (
+        FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.C1AtPole()),
+        FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.GradientAtPole()),
+        FunctionSpaces.PolarSplineSpace(
+            polar_data, derivative_spaces, FunctionSpaces.VanishingAtPole()
+        ),
+    )
     form_spaces = Vector{AbstractFormSpace}(undef, 3)
-
-    ##############################
-    # Geometry
-    ##############################
-    geometry, geom_coeffs_tp, parametric_geo = FunctionSpaces.create_polar_geometry_data(
-        num_elements, section_spaces, regularities; R=R, box_sizes=box_sizes
-    )
-    # if refine
-    #     P_geom, geom_coeffs_tp, num_elements = FunctionSpaces.refine_geometry_data(
-    #         P_geom, geom_coeffs_polar; two_poles=two_pole
-    #     )
-    # end
-
-    ##############################
-    # 0-Forms
-    ##############################
-    P⁰ = FunctionSpaces.create_scalar_polar_spline_space(
-        num_elements,
-        section_spaces,
-        regularities,
-        geometry,
-        parametric_geo;
-        geom_coeffs_tp=geom_coeffs_tp,
-        two_poles=two_poles,
-        zero_at_poles=false,
-        box_sizes=box_sizes,
-    )
-    form_spaces[1] = FormSpace(0, P⁰, "ω_0")
-
-    ##############################
-    # 1-Forms
-    ##############################
-    P¹ = FunctionSpaces.create_vector_polar_spline_space(
-        num_elements,
-        section_spaces,
-        regularities,
-        geometry,
-        parametric_geo;
-        geom_coeffs_tp=geom_coeffs_tp,
-        two_poles=two_poles,
-        box_sizes=box_sizes,
-    )
-    form_spaces[2] = FormSpace(1, P¹, "ω_1")
-
-    ##############################
-    # 2-Forms
-    ##############################
-    P² = FunctionSpaces.create_scalar_polar_spline_space(
-        num_elements,
-        section_spaces,
-        regularities,
-        geometry,
-        parametric_geo;
-        geom_coeffs_tp=geom_coeffs_tp,
-        two_poles=two_poles,
-        zero_at_poles=true,
-        box_sizes=box_sizes,
-    )
-    form_spaces[3] = FormSpace(2, P², "ω_2")
+    for form_rank in 0:2
+        form_spaces[form_rank + 1] = FormSpace(
+            form_rank, polar_spaces[form_rank + 1], "ω_$form_rank"
+        )
+    end
 
     return form_spaces
 end

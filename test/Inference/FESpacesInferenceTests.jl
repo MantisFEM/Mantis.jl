@@ -109,6 +109,25 @@ HB_Simp1 = FunctionSpaces.HierarchicalSpace(hgeo, hgeo, scalings, SelSimp, HB)
 THB_Std1 = FunctionSpaces.HierarchicalSpace(hgeo, hgeo, scalings, SelStd, THB)
 THB_Simp1 = FunctionSpaces.HierarchicalSpace(hgeo, hgeo, scalings, SelSimp, THB)
 
+# PolarSplineSpace
+# C¹, gradient, and vanishing at the pole, single pole, 2D, multi-element.
+polar_data = FunctionSpaces.create_polar_data((5, 3), (2, 2), (1, 1))
+P0 = FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.C1AtPole())
+P1 = FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.GradientAtPole())
+P2 = FunctionSpaces.PolarSplineSpace(
+    polar_data,
+    map(
+        FunctionSpaces.get_derivative_space,
+        FunctionSpaces.get_univariate_spaces(polar_data),
+    ),
+    FunctionSpaces.VanishingAtPole(),
+)
+# Gradient at the pole, two poles (surface in 3D), 2D, multi-element.
+P1_two_poles = FunctionSpaces.PolarSplineSpace(
+    FunctionSpaces.create_polar_data((5, 3), (2, 2), (1, 1); two_poles=true),
+    FunctionSpaces.GradientAtPole(),
+)
+
 spaces = (
     B1,
     B1multi,
@@ -133,6 +152,10 @@ spaces = (
     HB_Simp1,
     THB_Std1,
     THB_Simp1,
+    P0,
+    P1,
+    P2,
+    P1_two_poles,
 )
 
 # Note that JET only uses the types of the inputs, so which numbers we pick
@@ -241,6 +264,16 @@ for space in spaces
     elseif typeof(space) <: FunctionSpaces.HierarchicalSpace
         @test_opt FunctionSpaces.get_support(space, element_id)
         @test_call FunctionSpaces.get_support(space, element_id)
+
+    elseif typeof(space) <: FunctionSpaces.PolarSplineSpace
+        @test_opt FunctionSpaces.get_support(space, basis_id)
+        @test_opt FunctionSpaces.get_pole_condition(space)
+        @test_opt FunctionSpaces.get_polar_data(space)
+        @test_opt FunctionSpaces.get_tensor_product_spaces(space)
+        @test_opt FunctionSpaces.get_control_net(space)
+        @test_opt FunctionSpaces.has_two_poles(space)
+        @test_opt FunctionSpaces.get_extraction_matrix(space)
+        @test_opt FunctionSpaces.assemble_global_extraction_matrix(space)
     else
         println("No methods specific to ", typeof(space), ".")
     end

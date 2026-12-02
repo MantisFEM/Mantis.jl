@@ -440,233 +440,151 @@ end
 ################################################################################
 
 """
-    create_scalar_polar_spline_space(
-        num_elements::NTuple{2, Int},
-        degrees::NTuple{2, Int},
-        regularities::NTuple{2, Int};
-        geom_coeffs_tp::Union{Nothing, Array{Float64, 3}}=nothing,
-        R::Float64 = 1.0,
-        two_poles::Bool = false
-    )
-
-Create a scalar polar spline space and geometry based on the provided parameters. The
-function constructs a tensor-product B-spline space in the angular and radial directions,
-and then creates a polar spline space and geometry based on the tensor-product space. The
-geometry is defined by the radius `R` and the number of elements in the angular and radial
-directions. Optional arguments include a flag to refine the geometry, the geometry
-coefficients, and whether the scalars are constrained to zero at poles.
-
-# Arguments
-- `num_elements::NTuple{2, Int}`: The number of elements in the angular and radial directions.
-- `degrees::NTuple{2, Int}`: The polynomial degrees in the angular and radial directions.
-- `regularities::NTuple{2, Int}`: The regularities of the B-spline in the angular and radial directions.
-- `geom_coeffs_tp::Union{Nothing, Array{Float64, 3}}=nothing`: The geometry coefficients for the polar spline space.
-- `R::Float64=1.0`: The radius of the polar spline space.
-- `two_poles::Bool=false`: Whether the polar spline space has two poles.
-- `zero_at_poles::Bool=false`: Whether the scalars are constrained to zero at the poles.
-
-# Returns
-- `::PolarSplineSpace`: The resulting scalar polar spline space.
-"""
-function create_scalar_polar_spline_space(
-    num_elements::NTuple{2, Int},
-    degrees::NTuple{2, Int},
-    regularities::NTuple{2, Int},
-    geometry,
-    parametric_geo;
-    geom_coeffs_tp::Array{Float64, 3},
-    two_poles::Bool=false,
-    zero_at_poles::Bool=false,
-    box_sizes::NTuple{2, Float64}=(1.0, 1.0),
-)
-    return create_scalar_polar_spline_space(
-        num_elements,
-        Bernstein.(degrees),
-        regularities,
-        geometry,
-        parametric_geo;
-        geom_coeffs_tp=geom_coeffs_tp,
-        two_poles=two_poles,
-        zero_at_poles=zero_at_poles,
-        box_sizes=box_sizes,
-    )
-end
-
-"""
-    create_scalar_polar_splines_space(
-        num_elements::NTuple{2, Int},
-        section_spaces::F,
-        regularities::NTuple{2, Int};
-        geom_coeffs_tp::Union{Nothing, Array{Float64, 3}}=nothing,
+    create_polar_control_net(
+        θ_space::AbstractFESpace{1, 1},
+        ρ_space::AbstractFESpace{1, 1};
         R::Float64=1.0,
         two_poles::Bool=false,
-        zero_at_poles::Bool=false
-    ) where {F <: NTuple{2, AbstractCanonicalSpace}}
+    )
 
-Create a scalar polar spline space and geometry based on the provided parameters. The
-function constructs a tensor-product B-spline space in the angular and radial directions,
-and then creates a polar spline space and geometry based on the tensor-product space. The
-geometry is defined by the radius `R` and the number of elements in the angular and radial
-directions. Optional arguments include the geometry coefficients, whether there are two poles,
-and whether the scalars are constrained to zero at the poles.
+Builds a standard tensor-product control net for a polar geometry built from the periodic
+angular space `θ_space` and the radial space `ρ_space`.
 
-# Arguments
-- `num_elements::NTuple{2, Int}`: The number of elements in the angular and radial directions.
-- `section_spaces::F`: The section spaces for the angular and radial directions.
-- `regularities::NTuple{2, Int}`: The regularities of the B-spline in the angular and radial directions.
-- `geom_coeffs_tp::Union{Nothing, Array{Float64, 3}}=nothing`: The geometry coefficients for the polar spline space.
-- `R::Float64=1.0`: The radius of the polar spline space.
-- `two_poles::Bool=false`: Whether the polar spline space has two poles.
-- `zero_at_poles::Bool=false`: Whether the scalars are constrained to zero at the poles.
+The angles of the control points are ``θ_i = 2π + (1 - 2i)π / n_θ``, where ``n_θ`` is the
+dimension of `θ_space`; see [Toshniwal2021](@cite), Eq. (64). In the radial
+direction, the control points are the coefficients of the best fit (in the least-squares
+sense, and exact whenever the profile is in `ρ_space`) of a smooth profile in `ρ_space`.
+This gives a parametrization that does not depend on the mesh, so the geometries of refined
+meshes are equally smooth and convergence rates are not polluted by the geometry. (Equally
+spaced radial control points do not have this property.) Writing ``t ∈ [0, 1]`` for the
+normalized radial coordinate:
+- With one pole, the control net describes a disk of radius `R` in ``\\mathbb{R}^2``, and
+    the radial profile is ``r(t) = R t``. For polynomial splines, the radial control points
+    are thus the Greville abscissae scaled by `R`, and the radius is exactly linear in
+    ``t``.
+- With two poles, the control net describes a sphere-like surface of radius `R` in
+    ``\\mathbb{R}^3`` with poles at ``(0, 0, \\mp R)``, with the profiles ``r(t) = R \\sin(π
+    t)`` and ``z(t) = -R \\cos(π t)``. The heights of the rings next to the poles are fixed
+    to those of the poles, so that the surface is ``C^1`` there.
+In both cases, the radii of the pole rings are fixed to zero.
 
 # Returns
-- `::PolarSplineSpace`: The resulting scalar polar spline space.
+- `::Array{Float64, 3}`: The control net, of size `(n_θ, n_ρ, image_dim)` with `n_ρ` the
+    dimension of `ρ_space`, and `image_dim` equal to 2 (one pole) or 3 (two poles).
 """
-function create_scalar_polar_spline_space(
-    num_elements::NTuple{2, Int},
-    section_spaces::F,
-    regularities::NTuple{2, Int},
-    geometry,
-    parametric_geo;
-    geom_coeffs_tp::Array{Float64, 3},
+function create_polar_control_net(
+    θ_space::AbstractFESpace{1, 1},
+    ρ_space::AbstractFESpace{1, 1};
+    R::Float64=1.0,
     two_poles::Bool=false,
-    zero_at_poles::Bool=false,
-    box_sizes::NTuple{2, Float64}=(1.0, 1.0),
-) where {F <: NTuple{2, AbstractCanonicalSpace}}
-    # spaces used for creating degenerate geometry
-    Bθ_g, Br_g = create_dim_wise_bspline_spaces(
-        (0.0, 0.0),
-        box_sizes,
-        num_elements,
-        section_spaces,
-        regularities;
-        n_dofs_left=(1, 1),
-        n_dofs_right=(1, 1),
-    )
-    GBθ_g = GTBSplineSpace((Bθ_g,), [regularities[1]])
+)
+    num_basis_θ = get_num_basis(θ_space)
+    num_basis_ρ = get_num_basis(ρ_space)
+    θ = 2 * pi .+ (1 .- 2 .* (1:num_basis_θ)) .* pi ./ num_basis_θ
 
-    if zero_at_poles
-        # reduce degree and regularity by 1
-        Bθ, Br = create_dim_wise_bspline_spaces(
-            (0.0, 0.0),
-            box_sizes,
-            num_elements,
-            get_derivative_space.(section_spaces),
-            regularities .- 1;
-            n_dofs_left=(1, 1),
-            n_dofs_right=(1, 1),
-        )
-        GBθ = GTBSplineSpace((Bθ,), [regularities[1] - 1])
+    # normalized radial coordinate
+    ρ_start = get_element_vertices(ρ_space, 1)[1][1]
+    ρ_end = get_element_vertices(ρ_space, get_num_elements(ρ_space))[1][2]
+    t(ρ) = (ρ - ρ_start) / (ρ_end - ρ_start)
 
-        return PolarSplineSpace(
-            (TensorProductSpace((GBθ, Br)),),
-            geom_coeffs_tp,
-            TensorProductSpace((GBθ_g, Br_g)),
-            geometry,
-            parametric_geo,
-            two_poles,
-            zero_at_poles,
-        )
+    if !two_poles
+        radii = _fit_univariate_profile(ρ_space, ρ -> R * t(ρ), Dict(1 => 0.0))
+        control_net = zeros(num_basis_θ, num_basis_ρ, 2)
+        for j in 1:num_basis_ρ, i in 1:num_basis_θ
+            control_net[i, j, 1] = radii[j] * cos(θ[i])
+            control_net[i, j, 2] = radii[j] * sin(θ[i])
+        end
     else
-        return PolarSplineSpace(
-            (TensorProductSpace((GBθ_g, Br_g)),),
-            geom_coeffs_tp,
-            TensorProductSpace((GBθ_g, Br_g)),
-            geometry,
-            parametric_geo,
-            two_poles,
-            zero_at_poles,
+        n = num_basis_ρ
+        radii = _fit_univariate_profile(
+            ρ_space, ρ -> R * sin(pi * t(ρ)), Dict(1 => 0.0, n => 0.0)
         )
+        heights = _fit_univariate_profile(
+            ρ_space, ρ -> -R * cos(pi * t(ρ)), Dict(1 => -R, 2 => -R, n - 1 => R, n => R)
+        )
+        control_net = zeros(num_basis_θ, num_basis_ρ, 3)
+        for j in 1:num_basis_ρ, i in 1:num_basis_θ
+            control_net[i, j, 1] = radii[j] * cos(θ[i])
+            control_net[i, j, 2] = radii[j] * sin(θ[i])
+            control_net[i, j, 3] = heights[j]
+        end
     end
+
+    return control_net
 end
 
 """
-    create_vector_polar_spline_space(
-        num_elements::NTuple{2, Int},
-        degrees::NTuple{2, Int},
-        regularities::NTuple{2, Int};
-        geom_coeffs_tp::Union{Nothing, Array{Float64, 3}}=nothing,
-        R::Float64=1.0,
-        two_poles::Bool=false
+    _fit_univariate_profile(
+        space::AbstractFESpace{1, 1}, profile::Function, fixed::Dict{Int, Float64}
     )
 
-Create a vector polar spline space and geometry based on the provided parameters. The
-function constructs two tensor-product B-spline spaces, and then creates a 2-component polar
-spline space and geometry based on them. The geometry is defined by the radius `R`
-and the number of elements in the angular and radial directions. Optional arguments include
-the geometry coefficients, and whether there are two poles.
-
-# Arguments
-- `num_elements::NTuple{2, Int}`: The number of elements in each direction.
-- `degrees::NTuple{2, Int}`: The polynomial degrees in each direction.
-- `regularities::NTuple{2, Int}`: The regularities in each direction.
-- `geom_coeffs_tp::Union{Nothing, Array{Float64, 3}}`: The geometry coefficients.
-- `R::Float64`: The radius of the domain.
+Computes the coefficients of the least-squares fit of `profile` in the univariate `space`,
+sampled on every element, with the coefficients in `fixed` prescribed. The fit is exact if
+`profile` is in `space` and the prescribed coefficients are those of `profile`.
 
 # Returns
-- `::PolarSplineSpace`: The resulting vector polar spline space.
+- `::Vector{Float64}`: The coefficients of the fit.
 """
-function create_vector_polar_spline_space(
-    num_elements::NTuple{2, Int},
-    degrees::NTuple{2, Int},
-    regularities::NTuple{2, Int},
-    geometry,
-    parametric_geo;
-    # BUG: mandatory keyword argument?
-    geom_coeffs_tp::Array{Float64, 3},
-    two_poles::Bool=false,
-    box_sizes::NTuple{2, Float64}=(1.0, 1.0),
+function _fit_univariate_profile(
+    space::AbstractFESpace{1, 1}, profile::Function, fixed::Dict{Int, Float64}
 )
-    return create_vector_polar_spline_space(
-        num_elements,
-        Bernstein.(degrees),
-        regularities,
-        geometry,
-        parametric_geo;
-        geom_coeffs_tp=geom_coeffs_tp,
-        two_poles=two_poles,
-        box_sizes=box_sizes,
-    )
+    num_basis = get_num_basis(space)
+    blocks = Matrix{Float64}[]
+    values = Vector{Float64}[]
+    for element_id in 1:get_num_elements(space)
+        indices = get_basis_indices(space, element_id)
+        num_points = length(indices) + 2
+        ξ = collect(range(0.0, 1.0; length=num_points))
+        basis = evaluate(space, element_id, Points.TensorProductPoints((ξ,)), 0)[1][1][1]
+        block = zeros(num_points, num_basis)
+        block[:, indices] .= basis
+        (a, b), = get_element_vertices(space, element_id)
+        push!(blocks, block)
+        push!(values, profile.(a .+ ξ .* (b - a)))
+    end
+    A = reduce(vcat, blocks)
+    f = reduce(vcat, values)
+
+    fixed_ids = sort!(collect(keys(fixed)))
+    free_ids = setdiff(1:num_basis, fixed_ids)
+    coefficients = zeros(num_basis)
+    coefficients[fixed_ids] .= [fixed[i] for i in fixed_ids]
+    coefficients[free_ids] .=
+        A[:, free_ids] \ (f .- A[:, fixed_ids] * coefficients[fixed_ids])
+
+    return coefficients
 end
 
 """
-    create_vector_polar_spline_space(
+    create_polar_data(
         num_elements::NTuple{2, Int},
-        section_spaces::F,
+        section_spaces::NTuple{2, AbstractCanonicalSpace},
         regularities::NTuple{2, Int};
-        geom_coeffs_tp::Union{Nothing, Array{Float64, 3}}=nothing,
         R::Float64=1.0,
         two_poles::Bool=false,
-    ) where {F <: NTuple{2, AbstractCanonicalSpace}}
+        box_sizes::NTuple{2, Float64}=(1.0, 1.0),
+        control_net::Union{Nothing, Array{Float64, 3}}=nothing,
+    )
 
-Create a vector polar spline space and geometry based on the provided parameters. The
-function constructs two tensor-product B-spline spaces, and then creates a 2-component polar
-spline space and geometry based on them. The geometry is defined by the radius `R`
-and the number of elements in the angular and radial directions. Optional arguments include
-the geometry coefficients, and whether there are two poles.
+Creates a [`PolarData`](@ref) on the box `[0, box_sizes[1]] × [0, box_sizes[2]]`.
 
-# Arguments
-- `num_elements::NTuple{2, Int}`: The number of elements in each direction.
-- `degrees::NTuple{2, Int}`: The polynomial degrees in each direction.
-- `regularities::NTuple{2, Int}`: The regularities in each direction.
-- `geom_coeffs_tp::Union{Nothing, Array{Float64, 3}}`: The geometry coefficients.
-- `R::Float64`: The radius of the domain.
+The angular space is a periodic spline space and the radial space a spline space, built with
+`num_elements`, `section_spaces` and `regularities`. Unless a `control_net` is given, the
+map is the standard polar geometry of `create_polar_control_net`.
 
 # Returns
-- `::PolarSplineSpace`: The resulting vector polar spline space.
+- `::PolarData`: The polar data.
 """
-function create_vector_polar_spline_space(
+function create_polar_data(
     num_elements::NTuple{2, Int},
     section_spaces::F,
-    regularities::NTuple{2, Int},
-    geometry,
-    parametric_geo;
-    geom_coeffs_tp::Array{Float64, 3},
+    regularities::NTuple{2, Int};
+    R::Float64=1.0,
     two_poles::Bool=false,
     box_sizes::NTuple{2, Float64}=(1.0, 1.0),
+    control_net::Union{Nothing, Array{Float64, 3}}=nothing,
 ) where {F <: NTuple{2, AbstractCanonicalSpace}}
-    # spaces used for creating degenerate geometry
-    Bθ_g, Br_g = create_dim_wise_bspline_spaces(
+    Bθ, Bρ = create_dim_wise_bspline_spaces(
         (0.0, 0.0),
         box_sizes,
         num_elements,
@@ -675,137 +593,32 @@ function create_vector_polar_spline_space(
         n_dofs_left=(1, 1),
         n_dofs_right=(1, 1),
     )
-    GBθ_g = GTBSplineSpace((Bθ_g,), [regularities[1]])
+    # impose periodicity in the angular direction
+    GBθ = GTBSplineSpace((Bθ,), [regularities[1]])
+    if isnothing(control_net)
+        control_net = create_polar_control_net(GBθ, Bρ; R=R, two_poles=two_poles)
+    end
 
-    return PolarSplineSpace(
-        (
-            TensorProductSpace((get_derivative_space(GBθ_g), Br_g)),
-            TensorProductSpace((GBθ_g, get_derivative_space(Br_g))),
-        ),
-        geom_coeffs_tp,
-        TensorProductSpace((GBθ_g, Br_g)),
-        geometry,
-        parametric_geo,
-        two_poles,
-        false,
-    )
+    return PolarData(GBθ, Bρ, control_net; two_poles=two_poles)
 end
 
 """
-    create_polar_geometry_data(
+    create_polar_data(
         num_elements::NTuple{2, Int},
         degrees::NTuple{2, Int},
         regularities::NTuple{2, Int};
-        geom_coeffs_tp::Union{Nothing, Array{Float64, 3}}=nothing,
-        R::Float64=1.0,
-        two_poles::Bool=false
+        kwargs...
     )
 
-Create all data required for creating a polar spline geometry.
-
-# Arguments
-- `num_elements::NTuple{2, Int}`: The number of elements in each direction.
-- `degrees::NTuple{2, Int}`: The polynomial degrees in each direction.
-- `regularities::NTuple{2, Int}`: The regularities in each direction.
-- `geom_coeffs_tp::Union{Nothing, Array{Float64, 3}}`: The geometry coefficients.
-- `R::Float64`: The radius of the domain.
-
-# Returns
-- `P_geom`: The polar spline geometry space.
-- `geom_coeffs_polar`: The polar geometry coefficients.
+Same as above, with Bernstein polynomials of the given `degrees` as section spaces.
 """
-function create_polar_geometry_data(
+function create_polar_data(
     num_elements::NTuple{2, Int},
     degrees::NTuple{2, Int},
     regularities::NTuple{2, Int};
-    R::Float64=1.0,
-    box_sizes::NTuple{2, Float64}=(1.0, 1.0),
+    kwargs...,
 )
-    return create_polar_geometry_data(
-        num_elements, Bernstein.(degrees), regularities; R=R, box_sizes=box_sizes
-    )
-end
-
-function create_polar_geometry_data(
-    num_elements::NTuple{2, Int},
-    section_spaces::F,
-    regularities::NTuple{2, Int};
-    R::Float64=1.0,
-    box_sizes::NTuple{2, Float64}=(1.0, 1.0),
-) where {F <: NTuple{2, AbstractCanonicalSpace}}
-    Bθ, Br = create_dim_wise_bspline_spaces(
-        (0.0, 0.0),
-        box_sizes,
-        num_elements,
-        section_spaces,
-        regularities;
-        n_dofs_left=(1, 1),
-        n_dofs_right=(1, 1),
-    )
-    # impose periodicity
-    GBθ = GTBSplineSpace((Bθ,), [regularities[1]])
-    # number of control points for a degenerate tensor-product mapping
-    n_θ = get_num_basis(GBθ)
-    n_r = get_num_basis(Br)
-    tp_space = TensorProductSpace((GBθ, Br))
-    geom_coeffs_tp, _, _ = _build_standard_degenerate_control_points(n_θ, n_r, R)
-    geometry = DiscreteGeometry(tp_space, reshape(geom_coeffs_tp, :, 2))
-
-    return geometry, geom_coeffs_tp, get_parametric_geometry(tp_space)
-end
-
-"""
-    refine_polar_geometry_data(P_geom, geom_coeffs_polar; two_poles=false)
-
-Refine the polar geometry data.
-
-# Arguments
-- `P_geom`: The polar spline geometry space.
-- `geom_coeffs_polar`: The polar geometry coefficients.
-- `two_poles`: Whether the polar geometry contains two poles.
-
-# Returns
-- `P_geom_ref`: The refined polar spline geometry space.
-- `geom_coeffs_polar_tp_ref`: The refined polar geometry coefficients.
-"""
-function refine_polar_geometry_data(P_geom, geom_coeffs_polar; two_poles=false)
-    # refine the space and build two-scale operator
-    TS, P_geom_ref = build_two_scale_operator(P_geom, 2)
-    subdiv_mat = get_global_subdiv_matrix(TS)
-    # refine input polar geometry coefficients
-    geom_coeffs_polar_ref = subdiv_mat * geom_coeffs_polar
-
-    return P_geom_ref,
-    geom_coeffs_polar_ref,
-    get_num_elements.(get_factor_spaces(P_geom_ref))
-end
-
-"""
-    _build_standard_degenerate_control_points(n_p::Int, n_r::Int, R::Float64)
-
-Generate degenerate control points for a given number of poloidal and radial divisions.
-
-# Arguments
-- n_θ::Int: Number of poloidal control points.
-- n_r::Int: Number of radial control points.
-- R::Float64: Radius of the polar domain.
-
-# Returns
-- degenerate_control_points::Array{Float64,3}: The degenerate control points.
-- radii::Vector{Float64}: The radii values.
-- theta::Vector{Float64}: The theta values.
-"""
-function _build_standard_degenerate_control_points(n_θ::Int, n_r::Int, R::Float64)
-    radii = LinRange(0.0, R, n_r)
-    theta = LinRange(0.0, 2π, n_θ + 1)
-    degenerate_control_points = zeros(Float64, n_θ, n_r, 2)
-    # the control points that are identical to the tensor-product control points
-    for (t, r) in Iterators.product(1:n_θ, 1:n_r)
-        degenerate_control_points[t, r, 1] = radii[r] * cos(theta[t])
-        degenerate_control_points[t, r, 2] = radii[r] * sin(theta[t])
-    end
-
-    return degenerate_control_points, radii, theta
+    return create_polar_data(num_elements, Bernstein.(degrees), regularities; kwargs...)
 end
 
 # ################################################################################
