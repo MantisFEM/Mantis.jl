@@ -114,28 +114,59 @@ function refinement_uniform(
     return child
 end
 
-function refinement_uniform(parent::PolarSplineSpace, num_subdivisions::NTuple{2, Int})
-    degen_cp_parent = get_degenerate_control_points(parent)
-    size_degen_cp_parent = size(degen_cp_parent)
-    degen_scal = scaling_uniform(get_degenerate_space(parent), num_subdivisions)
-    degen_space_child = get_child(degen_scal)
-    subdiv_mat_tp = Hierarchical.get_scaling_matrix(degen_scal)
-    size_tp_child = map(get_num_basis, get_factor_spaces(degen_space_child))
-    degen_cp_child = reshape(
-        subdiv_mat_tp * reshape(degen_cp_parent, :, size_degen_cp_parent[3]),
-        (size_tp_child[1], size_tp_child[2], size_degen_cp_parent[3]),
+function refinement_uniform(polar_data::PolarData, num_subdivisions::NTuple{2, Int})
+    # Refine the univariate spaces, and the control net by knot insertion. The refined
+    # control net describes the same polar geometry, so the refined polar spline spaces
+    # contain the parent ones.
+    scaling = scaling_uniform(
+        TensorProductSpace(get_univariate_spaces(polar_data)), num_subdivisions
     )
-    patch_spaces_child = map(
-        ps -> refinement_uniform(ps, num_subdivisions), get_patch_spaces(parent)
+    θ_child, ρ_child = get_factor_spaces(get_child(scaling))
+    control_net = get_control_net(polar_data)
+    image_dim = size(control_net, 3)
+    child_control_net = reshape(
+        Hierarchical.get_scaling_matrix(scaling) * reshape(control_net, :, image_dim),
+        get_num_basis(θ_child),
+        get_num_basis(ρ_child),
+        image_dim,
     )
 
-    return PolarSplineSpace(
-        patch_spaces_child,
-        degen_cp_child,
-        degen_space_child,
-        parent.two_poles,
-        parent.zero_at_poles,
+    return PolarData(
+        θ_child, ρ_child, child_control_net; two_poles=has_two_poles(polar_data)
     )
+end
+
+function refinement_uniform(
+    parent::PolarSplineSpace{1, C1AtPole}, num_subdivisions::NTuple{2, Int}
+)
+    return PolarSplineSpace(
+        refinement_uniform(get_polar_data(parent), num_subdivisions), C1AtPole()
+    )
+end
+
+function refinement_uniform(
+    parent::PolarSplineSpace{2, GradientAtPole}, num_subdivisions::NTuple{2, Int}
+)
+    return PolarSplineSpace(
+        refinement_uniform(get_polar_data(parent), num_subdivisions), GradientAtPole()
+    )
+end
+
+function refinement_uniform(
+    parent::PolarSplineSpace{1, VanishingAtPole}, num_subdivisions::NTuple{2, Int}
+)
+    factor_spaces = get_factor_spaces(only(get_tensor_product_spaces(parent)))
+    child_factor_spaces = map(refinement_uniform, factor_spaces, num_subdivisions)
+
+    return PolarSplineSpace(
+        refinement_uniform(get_polar_data(parent), num_subdivisions),
+        child_factor_spaces,
+        VanishingAtPole(),
+    )
+end
+
+function refinement_uniform(parent::PolarSplineSpace, num_subdivisions::Int)
+    return refinement_uniform(parent, (num_subdivisions, num_subdivisions))
 end
 
 function refinement_uniform(
