@@ -527,12 +527,8 @@ end
     hgeo = Geometry.HierarchicalGeometry(TreeHierarchy(active_info, [geo_scal_1]))
     @testset "Polar Splines (Scalar)" verbose = true begin
         p = 2
-        polar_geo, geo_coeffs, para_geo = FunctionSpaces.create_polar_geometry_data(
-            num_els, (p, p), (p - 1, p - 1)
-        )
-        P1 = FunctionSpaces.create_scalar_polar_spline_space(
-            num_els, (p, p), (p - 1, p - 1), polar_geo, para_geo; geom_coeffs_tp=geo_coeffs
-        )
+        polar_data = FunctionSpaces.create_polar_data(num_els, (p, p), (p - 1, p - 1))
+        P1 = FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.C1AtPole())
         scaling = FunctionSpaces.scaling_uniform(P1, (2, 2))
         pscal = Scaling(
             FunctionSpaces.get_geometry(P1),
@@ -575,13 +571,8 @@ end
 
     @testset "Polar Splines (Vector)" verbose = true begin
         p = 2
-        polar_geo, geo_coeffs, para_geo = FunctionSpaces.create_polar_geometry_data(
-            num_els, (p, p), (p - 1, p - 1)
-        )
-        section_spaces = (FunctionSpaces.Bernstein(p), FunctionSpaces.Bernstein(p))
-        P1 = FunctionSpaces.create_vector_polar_spline_space(
-            num_els, (p, p), (p - 1, p - 1), polar_geo, para_geo; geom_coeffs_tp=geo_coeffs
-        )
+        polar_data = FunctionSpaces.create_polar_data(num_els, (p, p), (p - 1, p - 1))
+        P1 = FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.GradientAtPole())
         scaling = FunctionSpaces.scaling_uniform(P1, (2, 2))
         pscal = Scaling(
             FunctionSpaces.get_geometry(P1),
@@ -613,8 +604,8 @@ end
             space = FunctionSpaces.HierarchicalSpace(
                 pgeo, param_geo, [scaling], SelectionStandard, THB
             )
-            # NOTE: We don't test the partition of unity property here since vector polar
-            # splines are computed with a scaling for the exterior derivative.
+            # NOTE: We don't test the partition of unity property here since the pole
+            # functions of gradient polar splines are gradients of the C¹ pole functions.
             test_hb(space, DATA[:uni_2d_p2_thb_polar_vector])
             if PLOT
                 plot(space, "polar-vector-thb")

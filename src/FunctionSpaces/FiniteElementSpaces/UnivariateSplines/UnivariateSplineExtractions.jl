@@ -334,48 +334,41 @@ function extract_gtbspline_to_bspline(
     # Impose periodicity if desired for i = m
     if regularity[m] > -1
         r = regularity[m]
-        if size(H, 1) >= 2 * (r + 1)
-            Hper = circshift(H, r + 1)
+        _check_periodicity_can_be_imposed(size(H, 1), r)
+        Hper = circshift(H, r + 1)
 
-            # smoothness constraints
-            KL = _evaluate_all_at_point(spline_spaces[m], bspl_nels[m], 1.0, r)
-            SparseArrays.fkeep!((i, j, x) -> abs(x) > 1e-14, KL)
-            KR = _evaluate_all_at_point(spline_spaces[1], 1, 0.0, r)
-            SparseArrays.fkeep!((i, j, x) -> abs(x) > 1e-14, KR)
-            # element sizes where constraints are evaluated
-            h_L = get_element_measure(spline_spaces[m], bspl_nels[m])
-            h_R = get_element_measure(spline_spaces[1], 1)
-            # scale the constraints by the element sizes and findnz values
-            scaling_L = [h_L^(-j) for j in 0:r]
-            scaling_R = [h_R^(-j) for j in 0:r]
-            KL = SparseArrays.findnz(
-                SparseArrays.sparse(KL * LinearAlgebra.diagm(scaling_L))
-            )
-            KR = SparseArrays.findnz(
-                SparseArrays.sparse(KR * LinearAlgebra.diagm(scaling_R))
-            )
+        # smoothness constraints
+        KL = _evaluate_all_at_point(spline_spaces[m], bspl_nels[m], 1.0, r)
+        SparseArrays.fkeep!((i, j, x) -> abs(x) > 1e-14, KL)
+        KR = _evaluate_all_at_point(spline_spaces[1], 1, 0.0, r)
+        SparseArrays.fkeep!((i, j, x) -> abs(x) > 1e-14, KR)
+        # element sizes where constraints are evaluated
+        h_L = get_element_measure(spline_spaces[m], bspl_nels[m])
+        h_R = get_element_measure(spline_spaces[1], 1)
+        # scale the constraints by the element sizes and findnz values
+        scaling_L = [h_L^(-j) for j in 0:r]
+        scaling_R = [h_R^(-j) for j in 0:r]
+        KL = SparseArrays.findnz(SparseArrays.sparse(KL * LinearAlgebra.diagm(scaling_L)))
+        KR = SparseArrays.findnz(SparseArrays.sparse(KR * LinearAlgebra.diagm(scaling_R)))
 
-            rows = [KL[1]; KR[1] .+ (spl_dims[m + 1] - spl_dims[m])]
-            cols = [KL[2]; KR[2]]
-            vals = [-KL[3]; KR[3]]
-            K = SparseArrays.sparse(
-                rows,
-                cols,
-                vals,
-                (spl_dims[m + 1] - spl_dims[m] + spl_dims[2] - spl_dims[1]),
-                r + 1,
-            )
-            Lper =
-                Hper[
-                    :, [(spl_dims[m] + 1):spl_dims[m + 1]; (spl_dims[1] + 1):spl_dims[2]]
-                ] * K
-            for j in 0:r
-                Hbar = build_sparse_nullspace(Lper[:, j + 1])
-                Hper = Hbar * Hper
-                Lper = Hbar * Lper
-            end
-            H = Hper
+        rows = [KL[1]; KR[1] .+ (spl_dims[m + 1] - spl_dims[m])]
+        cols = [KL[2]; KR[2]]
+        vals = [-KL[3]; KR[3]]
+        K = SparseArrays.sparse(
+            rows,
+            cols,
+            vals,
+            (spl_dims[m + 1] - spl_dims[m] + spl_dims[2] - spl_dims[1]),
+            r + 1,
+        )
+        Lper =
+            Hper[:, [(spl_dims[m] + 1):spl_dims[m + 1]; (spl_dims[1] + 1):spl_dims[2]]] * K
+        for j in 0:r
+            Hbar = build_sparse_nullspace(Lper[:, j + 1])
+            Hper = Hbar * Hper
+            Lper = Hbar * Lper
         end
+        H = Hper
     end
 
     # Remove small values obtained as a result of round-off errors.
@@ -402,6 +395,36 @@ function extract_gtbspline_to_bspline(
     end
 
     return ExtractionOperator(extraction_coefficients, basis_indices, nel, size(H, 1))
+end
+
+"""
+    _check_periodicity_can_be_imposed(num_basis::Int, regularity::Int)
+
+Checks that periodicity with the given `regularity` can be imposed on the `num_basis`
+functions that remain after imposing the smoothness at the other patch interfaces. This
+needs at least `2 * (regularity + 1)` functions.
+
+# Exceptions
+- `ArgumentError`: If there are fewer than `2 * (regularity + 1)` functions.
+"""
+function _check_periodicity_can_be_imposed(num_basis::Int, regularity::Int)
+    if num_basis < 2 * (regularity + 1)
+        throw(
+            ArgumentError(
+                LazyString(
+                    "Periodicity with regularity ",
+                    regularity,
+                    " needs at least ",
+                    2 * (regularity + 1),
+                    " basis functions, but there are only ",
+                    num_basis,
+                    ". Use more elements or a lower regularity at the periodic interface.",
+                ),
+            ),
+        )
+    end
+
+    return nothing
 end
 
 """
@@ -507,48 +530,41 @@ function extract_and_relate_gtbspline_to_bspline(
     # Impose periodicity if desired for i = m
     if regularity[m] > -1
         r = regularity[m]
-        if size(H, 1) >= 2 * (r + 1)
-            Hper = circshift(H, r + 1)
+        _check_periodicity_can_be_imposed(size(H, 1), r)
+        Hper = circshift(H, r + 1)
 
-            # smoothness constraints
-            KL = _evaluate_all_at_point(spline_spaces[m], bspl_nels[m], 1.0, r)
-            SparseArrays.fkeep!((i, j, x) -> abs(x) > 1e-14, KL)
-            KR = _evaluate_all_at_point(spline_spaces[1], 1, 0.0, r)
-            SparseArrays.fkeep!((i, j, x) -> abs(x) > 1e-14, KR)
-            # element sizes where constraints are evaluated
-            h_L = get_element_measure(spline_spaces[m], bspl_nels[m])
-            h_R = get_element_measure(spline_spaces[1], 1)
-            # scale the constraints by the element sizes and findnz values
-            scaling_L = [h_L^(-j) for j in 0:r]
-            scaling_R = [h_R^(-j) for j in 0:r]
-            KL = SparseArrays.findnz(
-                SparseArrays.sparse(KL * LinearAlgebra.diagm(scaling_L))
-            )
-            KR = SparseArrays.findnz(
-                SparseArrays.sparse(KR * LinearAlgebra.diagm(scaling_R))
-            )
+        # smoothness constraints
+        KL = _evaluate_all_at_point(spline_spaces[m], bspl_nels[m], 1.0, r)
+        SparseArrays.fkeep!((i, j, x) -> abs(x) > 1e-14, KL)
+        KR = _evaluate_all_at_point(spline_spaces[1], 1, 0.0, r)
+        SparseArrays.fkeep!((i, j, x) -> abs(x) > 1e-14, KR)
+        # element sizes where constraints are evaluated
+        h_L = get_element_measure(spline_spaces[m], bspl_nels[m])
+        h_R = get_element_measure(spline_spaces[1], 1)
+        # scale the constraints by the element sizes and findnz values
+        scaling_L = [h_L^(-j) for j in 0:r]
+        scaling_R = [h_R^(-j) for j in 0:r]
+        KL = SparseArrays.findnz(SparseArrays.sparse(KL * LinearAlgebra.diagm(scaling_L)))
+        KR = SparseArrays.findnz(SparseArrays.sparse(KR * LinearAlgebra.diagm(scaling_R)))
 
-            rows = [KL[1]; KR[1] .+ (spl_dims[m + 1] - spl_dims[m])]
-            cols = [KL[2]; KR[2]]
-            vals = [-KL[3]; KR[3]]
-            K = SparseArrays.sparse(
-                rows,
-                cols,
-                vals,
-                (spl_dims[m + 1] - spl_dims[m] + spl_dims[2] - spl_dims[1]),
-                r + 1,
-            )
-            Lper =
-                Hper[
-                    :, [(spl_dims[m] + 1):spl_dims[m + 1]; (spl_dims[1] + 1):spl_dims[2]]
-                ] * K
-            for j in 0:r
-                Hbar = build_sparse_nullspace(Lper[:, j + 1])
-                Hper = Hbar * Hper
-                Lper = Hbar * Lper
-            end
-            H = Hper
+        rows = [KL[1]; KR[1] .+ (spl_dims[m + 1] - spl_dims[m])]
+        cols = [KL[2]; KR[2]]
+        vals = [-KL[3]; KR[3]]
+        K = SparseArrays.sparse(
+            rows,
+            cols,
+            vals,
+            (spl_dims[m + 1] - spl_dims[m] + spl_dims[2] - spl_dims[1]),
+            r + 1,
+        )
+        Lper =
+            Hper[:, [(spl_dims[m] + 1):spl_dims[m + 1]; (spl_dims[1] + 1):spl_dims[2]]] * K
+        for j in 0:r
+            Hbar = build_sparse_nullspace(Lper[:, j + 1])
+            Hper = Hbar * Hper
+            Lper = Hbar * Lper
         end
+        H = Hper
     end
 
     # Remove small values obtained as a result of round-off errors.
