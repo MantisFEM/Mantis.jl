@@ -1,6 +1,6 @@
 # Acknowledgments
 
-## Founders 
+## Creators
 
 - Diogo C. Cabanas
 - Joey Dekker
