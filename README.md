@@ -1,4 +1,10 @@
-# Mantis
+<div align="center">
+
+<img src="docs/src/assets/logo.svg" alt="Mantis logo" width="300">
+
+# **Mantis**
+
+High-order, structure-preserving PDE solver written in Julia.
 
 [![docs:stable](https://img.shields.io/badge/docs-stable-purple)](https://mantisfem.github.io/Mantis.jl/stable/)
 [![docs:dev](https://img.shields.io/badge/docs-dev-purple)](https://mantisfem.github.io/Mantis.jl/dev/)
@@ -8,31 +14,87 @@
 [![codecov](https://codecov.io/gh/MantisFEM/Mantis.jl/graph/badge.svg?token=ZWA3YV3IB6)](https://codecov.io/gh/MantisFEM/Mantis.jl)
 [![Code Style: Blue](https://img.shields.io/badge/code%20style-blue-4495d1.svg)](https://github.com/JuliaDiff/BlueStyle)
 
-## Introduction
+</div>
 
-Welcome to the documentation for `Mantis`, a Julia package for high-order
-structure-preserving finite element methods.
+## Introduction
 
 This package is designed based on the Finite Element Exterior Calculus (FEEC) framework,
 which provides a rigorous foundation for designing structure-preserving discretisations for
-PDEs, e.g., those arising in electromagnetism, fluid flows, and elasticity. Such
-discretisations require finite element spaces which discretize the Hilbert complexes
-associated to the PDEs, such as the de Rham complex for Maxwell's equations. `Mantis`
-provides users with a flexible environment where they can implement FEEC using the natural
-language of Exterior Calculus, allowing them to discretize PDEs using spaces of arbitrary
-regularities. Some examples of supported finite element spaces are piecewise-polynomial
-spaces, non-polynomial spaces (e.g., trigonometric, exponential, Tchebycheffian B-splines),
-and adaptively-refinable spaces (e.g., hierarchical B-splines).
+partial differential equations (PDEs).
+Notable examples include PDES arising in electromagnetism, fluid flows, and elasticity.
+Such discretisations require finite element spaces which discretize the Hilbert complexes
+associated to the PDEs, such as the de Rham complex for Maxwell's equations.
 
-`Mantis` is free, open-source, and available under the
-[EUPL licence](https://github.com/MantisFEM/Mantis.jl/blob/main/LICENSE).
+One of the main goals of `Mantis` is giving researchers a tool with which they can test
+novel numerical methods using the natural language of FEEC: differential forms.
+To that end, `Mantis` provides users with a flexible, extensible environment where they can
+focus on the novelty of their approach, while letting the abstractions in the codebase take
+care of the rest.
 
+An important part of the flexibility we provide comes from the ease of enlarging the
+discrete function spaces we support.
+We do this by expressing (almost) every function space in terms of a canonical basis that
+this is linearly combined at every element.
+This makes defining new spaces that fit-in with the rest of the code relatively quick and
+simple.
+Out of the box, `Mantis` supports classical piecewise polynomial spaces; high-regularity
+spaces, such as the ones used in isogeometric analysis; non-polynomial spaces, for instance
+trigonometric, exponential, and Tchebycheffian B-splines. Moreover, all of these can be
+adaptively refined with a hierarchical construction.
 
-## Authors
+For more information, we encourage you to read about the design of `Mantis`
+[here](https://mantisfem.github.io/Mantis.jl/stable/Design/DesignIntroduction).
+
+## Installation
+
+`Mantis` is a registered Julia package, so you can install it as usual. After entering the
+Julia REPL, run
+```julia
+import Pkg
+
+Pkg.add("Mantis")
+```
+More information on Julia's package and project management can be found [here](https://docs.julialang.org/en/v1/stdlib/Pkg/).
+
+## Examples
+
+A collection of examples on how `Mantis` is used can be found in the [Examples
+Overview](https://mantisfem.github.io/Mantis.jl/stable/Examples/Introduction) section of the
+documentation.
+We recommend starting with the [Hodge
+Laplacian](https://mantisfem.github.io/Mantis.jl/stable/Examples/HodgeLaplacian#Hodge-Laplacian)
+example.
+
+## Documentation
+
+You can find the documentation for the latest stable release
+[here](https://mantisfem.github.io/Mantis.jl/stable/).
+
+## Community Guidelines
+
+We welcome all well-intended feedback, questions, or contributions. 
+Take a look [here](https://mantisfem.github.io/Mantis.jl/stable/Support/GettingHelp) on how
+you can get in touch.
+
+## Current Maintainers
+
+`Mantis` is currently maintained by
+- Diogo C. Cabanas,
+- Joey Dekker,
+- Artur Palha,
+- Deepesh Toshniwal.
+
+## Creators
+
 The `Mantis` package was created by
 - Diogo C. Cabanas,
 - Joey Dekker,
 - Artur Palha,
 - Deepesh Toshniwal,
-  
+
 from TU Delft's Institute of Applied Mathematics (DIAM).
+
+## LICENSE
+
+`Mantis` is free, open-source, and available under the
+[EUPL v. 1.2 license](https://github.com/MantisFEM/Mantis.jl/blob/main/LICENSE).
