@@ -14,23 +14,26 @@ using Test
     [1], [2], [3]; iteration_order=(1, 2, 1)
 )
 
-manifold_dims = [1, 2, 3]
+input_points = [
+    ([0.1, 0.7],),
+    ([0.0, 0.25, 0.5, 1.0], [0.2, 0.4, 0.9]),
+    ([0.3, 0.8], [0.5], [0.0, 0.1, 0.45, 0.6, 1.0]),
+]
 num_input_points = [(2,), (4, 3), (2, 1, 5)]
 num_points = [prod(num_input_points[dim]) for dim in 1:3]
-for i in 1:3
-    manifold_dim = manifold_dims[i]
-    points = ntuple(dim -> rand(num_input_points[i][dim]), manifold_dim)
-    range = 1:num_points[i]
+for manifold_dim in 1:3
+    points = input_points[manifold_dim]
+    range = 1:num_points[manifold_dim]
     xi = Points.TensorProductPoints(points)
 
     @test Points.get_manifold_dim(xi) == manifold_dim
     @test firstindex(xi) == 1
-    @test lastindex(xi) == num_points[i]
-    @test keys(xi) == 1:num_points[i]
+    @test lastindex(xi) == num_points[manifold_dim]
+    @test keys(xi) == 1:num_points[manifold_dim]
     @test Points.get_input_points(xi) == points
     @test Points.get_factor_points(xi) == points
-    @test Points.get_factor_num_points(xi) == num_input_points[i]
-    @test Points.get_num_points(xi) == num_points[i]
+    @test Points.get_factor_num_points(xi) == num_input_points[manifold_dim]
+    @test Points.get_num_points(xi) == num_points[manifold_dim]
     for (j, original_point) in zip(eachindex(xi), Iterators.product(points...))
         @test j == range[j]
         @test xi[j] == original_point
@@ -66,6 +69,9 @@ end
 @test points_1[6] == (2, 1, 2)
 @test points_1[7] == (1, 2, 2)
 @test points_1[8] == (2, 2, 2)
+@test collect(points_1) == [
+    (1, 1, 1), (2, 1, 1), (1, 2, 1), (2, 2, 1), (1, 1, 2), (2, 1, 2), (1, 2, 2), (2, 2, 2)
+]
 
 # points_2
 @test points_2[1] == (1, 1, 1)
@@ -76,6 +82,9 @@ end
 @test points_2[6] == (2, 2, 1)
 @test points_2[7] == (1, 2, 2)
 @test points_2[8] == (2, 2, 2)
+@test collect(points_2) == [
+    (1, 1, 1), (2, 1, 1), (1, 1, 2), (2, 1, 2), (1, 2, 1), (2, 2, 1), (1, 2, 2), (2, 2, 2)
+]
 
 # points_3
 @test points_3[1] == (1, 1, 1)
@@ -86,6 +95,9 @@ end
 @test points_3[6] == (1, 2, 2)
 @test points_3[7] == (2, 1, 2)
 @test points_3[8] == (2, 2, 2)
+@test collect(points_3) == [
+    (1, 1, 1), (1, 2, 1), (2, 1, 1), (2, 2, 1), (1, 1, 2), (1, 2, 2), (2, 1, 2), (2, 2, 2)
+]
 
 # points_4
 @test points_4[1] == (1, 1, 1)
@@ -96,6 +108,9 @@ end
 @test points_4[6] == (1, 2, 2)
 @test points_4[7] == (2, 2, 1)
 @test points_4[8] == (2, 2, 2)
+@test collect(points_4) == [
+    (1, 1, 1), (1, 1, 2), (2, 1, 1), (2, 1, 2), (1, 2, 1), (1, 2, 2), (2, 2, 1), (2, 2, 2)
+]
 
 # points_5
 @test points_5[1] == (1, 1, 1)
@@ -106,6 +121,9 @@ end
 @test points_5[6] == (2, 2, 1)
 @test points_5[7] == (2, 1, 2)
 @test points_5[8] == (2, 2, 2)
+@test collect(points_5) == [
+    (1, 1, 1), (1, 2, 1), (1, 1, 2), (1, 2, 2), (2, 1, 1), (2, 2, 1), (2, 1, 2), (2, 2, 2)
+]
 
 # points_6
 @test points_6[1] == (1, 1, 1)
@@ -116,6 +134,9 @@ end
 @test points_6[6] == (2, 1, 2)
 @test points_6[7] == (2, 2, 1)
 @test points_6[8] == (2, 2, 2)
+@test collect(points_6) == [
+    (1, 1, 1), (1, 1, 2), (1, 2, 1), (1, 2, 2), (2, 1, 1), (2, 1, 2), (2, 2, 1), (2, 2, 2)
+]
 
 # Test different number of points
 
@@ -144,6 +165,32 @@ points = Mantis.Points.TensorProductPoints(1:2, 1:3, 1:4; iteration_order=(3, 1,
 @test points[22] == (2, 1, 4)
 @test points[23] == (2, 2, 4)
 @test points[24] == (2, 3, 4)
+@test collect(points) == [
+    (1, 1, 1),
+    (1, 2, 1),
+    (1, 3, 1),
+    (1, 1, 2),
+    (1, 2, 2),
+    (1, 3, 2),
+    (1, 1, 3),
+    (1, 2, 3),
+    (1, 3, 3),
+    (1, 1, 4),
+    (1, 2, 4),
+    (1, 3, 4),
+    (2, 1, 1),
+    (2, 2, 1),
+    (2, 3, 1),
+    (2, 1, 2),
+    (2, 2, 2),
+    (2, 3, 2),
+    (2, 1, 3),
+    (2, 2, 3),
+    (2, 3, 3),
+    (2, 1, 4),
+    (2, 2, 4),
+    (2, 3, 4),
+]
 
 # Test heterogeneous types
 @test typeof(Points.get_input_points(Points.TensorProductPoints([1, 2], [1.0, 2.0]))) ==

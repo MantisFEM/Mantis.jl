@@ -37,6 +37,7 @@ implementation:
 get_manifold_dim
 get_input_points
 scale_and_shift_points
+get_point_type
 ```
 
 Every concrete `points` object is also iterable and indexable. Indexing `points` at a linear

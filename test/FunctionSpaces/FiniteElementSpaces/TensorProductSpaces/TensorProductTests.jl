@@ -198,7 +198,7 @@ for (deg1, deg2, deg3) in ((0, 1, 2), (2, 3, 1), (3, 2, 4))
     for space in spaces
         manifold_dim = FunctionSpaces.get_manifold_dim(space)
         tp_points = Points.TensorProductPoints(factor_points[1:manifold_dim])
-        equiv_points = Points.PointSet([point for point in tp_points])
+        equiv_points = Points.PointSet(collect(tp_points))
         unstructured_points = Points.PointSet(
             ntuple(
                 k -> isodd(k) ? unstructured_coords : reverse(unstructured_coords),

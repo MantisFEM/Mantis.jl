@@ -71,14 +71,14 @@ function compute_barycentric_weights(nodes)
 end
 
 Memoization.@memoize function evaluate(
-    polynomial::Lagrange, xi::Points.AbstractPoints{1}, nderivatives::Int=0
-)
+    polynomial::Lagrange, xi::Points.AbstractPoints{1, T}, nderivatives::Int=0
+) where {T}
     neval = Points.get_num_points(xi)
 
-    values = Vector{Vector{Matrix{eltype(xi)}}}(undef, nderivatives + 1)
+    values = Vector{Vector{Matrix{T}}}(undef, nderivatives + 1)
     for j in 0:nderivatives
-        values[j + 1] = Vector{Matrix{eltype(xi)}}(undef, 1)
-        values[j + 1][1] = zeros(eltype(xi), neval, polynomial.p + 1)
+        values[j + 1] = Vector{Matrix{T}}(undef, 1)
+        values[j + 1][1] = zeros(T, neval, polynomial.p + 1)
     end
 
     nodes = polynomial.nodes
@@ -189,15 +189,15 @@ struct Edge{NT, T} <: AbstractEdgePolynomials
 end
 
 Memoization.@memoize function evaluate(
-    polynomial::Edge, xi::Points.AbstractPoints{1}, nderivatives::Int=0
-)
+    polynomial::Edge, xi::Points.AbstractPoints{1, T}, nderivatives::Int=0
+) where {T}
     lagrange_eval = evaluate(polynomial.lagrange_polynomial, xi, nderivatives + 1)
 
     neval = Points.get_num_points(xi)
-    edge_eval = Vector{Vector{Matrix{eltype(xi)}}}(undef, nderivatives + 1)
+    edge_eval = Vector{Vector{Matrix{T}}}(undef, nderivatives + 1)
     for j in 0:nderivatives
-        edge_eval[j + 1] = Vector{Matrix{eltype(xi)}}(undef, 1)
-        edge_eval[j + 1][1] = zeros(eltype(xi), neval, polynomial.p + 1)
+        edge_eval[j + 1] = Vector{Matrix{T}}(undef, 1)
+        edge_eval[j + 1][1] = zeros(T, neval, polynomial.p + 1)
     end
 
     for i in 0:nderivatives

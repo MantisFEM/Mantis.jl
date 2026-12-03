@@ -36,17 +36,17 @@ at `ξ` for ``\\xi \\in [0.0, 1.0]``.
 - `::Vector{Vector{Matrix{Float64}}}`: Nested vector containing the values.
 """
 Memoization.@memoize function evaluate(
-    polynomials::Bernstein, xi::Points.AbstractPoints{1}, nderivatives::Int=0
-)
+    polynomials::Bernstein, xi::Points.AbstractPoints{1, T}, nderivatives::Int=0
+) where {T}
     neval = Points.get_num_points(xi)
     p = get_polynomial_degree(polynomials)
 
     # allocate space for derivatives
     # - ders[j+1][1] contains the matrix of evaluations of the j-th derivative
-    ders = Vector{Vector{Matrix{eltype(xi)}}}(undef, nderivatives + 1)
+    ders = Vector{Vector{Matrix{T}}}(undef, nderivatives + 1)
     for j in 0:nderivatives
-        ders[j + 1] = Vector{Matrix{eltype(xi)}}(undef, 1)
-        ders[j + 1][1] = zeros(eltype(xi), neval, p + 1)
+        ders[j + 1] = Vector{Matrix{T}}(undef, 1)
+        ders[j + 1][1] = zeros(T, neval, p + 1)
     end
     # loop over the evaluation points and evaluate all derivatives at each point
     @inbounds for derivative in 0:nderivatives

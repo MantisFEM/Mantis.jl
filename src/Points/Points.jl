@@ -122,7 +122,33 @@ function scale_and_shift_points(
     return constructor(transformed_points)
 end
 
-Base.eltype(::AbstractPoints{manifold_dim, T}) where {manifold_dim, T} = T
+"""
+    get_point_type(::AbstractPoints{manifold_dim, T}) where {manifold_dim, T}
+
+Return the number type `T` of the given points.
+
+Note this is _not_ equivalent to `eltype(::AbstractPoints{manifold_dim, T})`, which instead
+returns the element type of the collection of points, not individual entries.
+
+# Examples
+```jldoctest
+julia> using Mantis
+
+julia> points = Points.PointSet(([0.0, 1.0], [0.5, 2.0]));
+
+julia> Points.get_point_type(points) == Float64
+true
+
+julia> eltype(points) == Tuple{Float64, Float64}
+true
+```
+"""
+get_point_type(::AbstractPoints{manifold_dim, T}) where {manifold_dim, T} = T
+
+function Base.eltype(::AbstractPoints{manifold_dim, T}) where {manifold_dim, T}
+    return NTuple{manifold_dim, T}
+end
+
 Base.firstindex(::AbstractPoints) = 1
 Base.lastindex(points::AbstractPoints) = get_num_points(points)
 Base.keys(points::AbstractPoints) = firstindex(points):lastindex(points)
