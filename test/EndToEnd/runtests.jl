@@ -21,5 +21,8 @@ end
     include("n-form-TensorProduct-MixedLaplacianTests.jl")
     include("n-form-3D-TensorProduct-MixedLaplacianTests.jl")
 end
+@testset "Immersed Methods" begin
+    include("Immersed-Conditioning.jl")
+end
 
 end
