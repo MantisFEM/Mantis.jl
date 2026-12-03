@@ -4,22 +4,18 @@
 1-dimensional knot vector.
 
 # Fields
-- `geometry::G`: A 1D geometry.
+- `geometry::Geometry.CartesianGeometry{1, 1, Topology.Line, NT}`: A 1D Cartesian geometry.
 - `polynomial_degree::Int`: Polynomial degree.
-- `multiplicity::TM`: Number of repetitions of each knot.
+- `multiplicity::Vector{Int}`: Number of repetitions of each knot.
 """
-struct KnotVector{G, TM}
-    geometry::G
+struct KnotVector{NT}
+    geometry::Geometry.CartesianGeometry{1, 1, Topology.Line, NT}
     polynomial_degree::Int
-    multiplicity::TM
+    multiplicity::Vector{Int}
 
     function KnotVector(
         geometry::G, polynomial_degree::Int, multiplicity::TM
-    ) where {
-        image_dim,
-        G <: Geometry.CartesianGeometry{1, image_dim, 1},
-        TM <: AbstractVector{Int},
-    }
+    ) where {G <: Geometry.CartesianGeometry{1, 1}, TM <: AbstractVector{Int}}
         num_elements = Geometry.get_num_elements(geometry)
         if num_elements + 1 != length(multiplicity)
             throw(
@@ -53,19 +49,17 @@ struct KnotVector{G, TM}
             )
         end
 
-        return new{G, TM}(geometry, polynomial_degree, multiplicity)
+        return new{eltype(geometry)}(geometry, polynomial_degree, multiplicity)
     end
 end
 
 function KnotVector(
     geometry::G, polynomial_degree::Int, multiplicity::Int
-) where {G <: Geometry.AbstractGeometry{1}}
+) where {G <: Geometry.CartesianGeometry{1}}
     return KnotVector(geometry, polynomial_degree, [multiplicity])
 end
 
 get_geometry(knot_vector::KnotVector) = knot_vector.geometry
-
-get_knot_vector_types(::KnotVector{G, TM}) where {G, TM} = G, TM
 
 get_num_elements(knot_vector::KnotVector) =
     Geometry.get_num_elements(get_geometry(knot_vector))
@@ -93,7 +87,7 @@ degree `p` and continuity `regularity[i]` on `breakpoints[i]`.
 - `::KnotVector`: Knot vector.
 """
 function create_knot_vector(
-    geometry::Geometry.AbstractGeometry{1},
+    geometry::Geometry.CartesianGeometry{1},
     p::Int,
     breakpoint_condition::AbstractVector{Int},
     condition_type::String,

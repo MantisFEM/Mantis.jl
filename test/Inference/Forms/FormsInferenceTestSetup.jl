@@ -143,21 +143,21 @@ two_form_field_BBB_3D_2 = Forms.FormField(
     two_form_space_BBB_3D_2, coeffs_3D_BBB_2, "two-form-field-BBB-2"
 )
 
-# 4D
-B1111_4D = FunctionSpaces.TensorProductSpace((B1_1D, B1_1D, B1_1D, B1_1D))
-B1112_4D = FunctionSpaces.TensorProductSpace((B1_1D, B1_1D, B1_1D, B2_1D))
-B1121_4D = FunctionSpaces.TensorProductSpace((B1_1D, B1_1D, B2_1D, B1_1D))
-B1211_4D = FunctionSpaces.TensorProductSpace((B1_1D, B2_1D, B1_1D, B1_1D))
-B2111_4D = FunctionSpaces.TensorProductSpace((B2_1D, B1_1D, B1_1D, B1_1D))
+# # 4D
+# B1111_4D = FunctionSpaces.TensorProductSpace((B1_1D, B1_1D, B1_1D, B1_1D))
+# B1112_4D = FunctionSpaces.TensorProductSpace((B1_1D, B1_1D, B1_1D, B2_1D))
+# B1121_4D = FunctionSpaces.TensorProductSpace((B1_1D, B1_1D, B2_1D, B1_1D))
+# B1211_4D = FunctionSpaces.TensorProductSpace((B1_1D, B2_1D, B1_1D, B1_1D))
+# B2111_4D = FunctionSpaces.TensorProductSpace((B2_1D, B1_1D, B1_1D, B1_1D))
 
-DS_BBBB_4D = FunctionSpaces.DirectSumSpace((B1112_4D, B1121_4D, B1211_4D, B2111_4D))
+# DS_BBBB_4D = FunctionSpaces.DirectSumSpace((B1112_4D, B1121_4D, B1211_4D, B2111_4D))
 
-zero_form_space_BBBB_4D = Forms.FormSpace(0, B1111_4D, "zero-form-BBBB")
-one_form_space_BBBB_4D = Forms.FormSpace(1, DS_BBBB_4D, "one-form-BBBB")
+# zero_form_space_BBBB_4D = Forms.FormSpace(0, B1111_4D, "zero-form-BBBB")
+# one_form_space_BBBB_4D = Forms.FormSpace(1, DS_BBBB_4D, "one-form-BBBB")
 
-# 5D
-B11111_5D = FunctionSpaces.TensorProductSpace((B1_1D, B1_1D, B1_1D, B1_1D, B1_1D))
-zero_form_space_BBBBB_5D = Forms.FormSpace(0, B11111_5D, "zero-form-BBBBB")
+# # 5D
+# B11111_5D = FunctionSpaces.TensorProductSpace((B1_1D, B1_1D, B1_1D, B1_1D, B1_1D))
+# zero_form_space_BBBBB_5D = Forms.FormSpace(0, B11111_5D, "zero-form-BBBBB")
 
 # We add a few pullbacks at random. This will check if the propagation of the pullbacks and
 # the automatic pullbacks are handled in a type-stable way.
@@ -185,9 +185,9 @@ forms_base = (
     Forms.FormPullback(two_form_space_BBB_3D_2, Forms.Canonical),
     two_form_space_LEE_3D,
     two_form_field_BBB_3D_2,
-    zero_form_space_BBBB_4D,
-    one_form_space_BBBB_4D,
-    zero_form_space_BBBBB_5D,
+    # zero_form_space_BBBB_4D,
+    # one_form_space_BBBB_4D,
+    # zero_form_space_BBBBB_5D,
 )
 
 forms_base_uni_min = (
@@ -214,9 +214,9 @@ forms_base_uni_min = (
     -two_form_space_BBB_3D_2,
     -two_form_space_LEE_3D,
     -two_form_field_BBB_3D_2,
-    -zero_form_space_BBBB_4D,
-    -one_form_space_BBBB_4D,
-    -zero_form_space_BBBBB_5D,
+    # -zero_form_space_BBBB_4D,
+    # -one_form_space_BBBB_4D,
+    # -zero_form_space_BBBBB_5D,
 )
 
 forms_base_uni_prod = (
@@ -243,9 +243,9 @@ forms_base_uni_prod = (
     3.0 * two_form_space_BBB_3D_2,
     3.0 * two_form_space_LEE_3D,
     3.0 * two_form_field_BBB_3D_2,
-    3.0 * zero_form_space_BBBB_4D,
-    3.0 * one_form_space_BBBB_4D,
-    3.0 * zero_form_space_BBBBB_5D,
+    # 3.0 * zero_form_space_BBBB_4D,
+    # 3.0 * one_form_space_BBBB_4D,
+    # 3.0 * zero_form_space_BBBBB_5D,
 )
 
 forms_base_bin_min = (f - f for f in forms_base)

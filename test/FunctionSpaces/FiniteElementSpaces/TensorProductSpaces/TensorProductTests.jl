@@ -293,7 +293,7 @@ answers_1a = (
 basic_tests(TP_B1_a, answers_1a)
 
 # Reduction test, single-patch, single element, 1D, TensorProduct, degree 1 BSplines.
-TP_B1_b = FunctionSpaces.TensorProductSpace((B1,), Geometry.CartesianGeometry)
+TP_B1_b = FunctionSpaces.TensorProductSpace((B1,))
 answers_1b = (
     1,
     1,
@@ -307,8 +307,8 @@ answers_1b = (
     2,
     [[[1], [], [2]]],
     2,
-    geometry1,
-    geometry1,
+    Geometry.TensorProductGeometry((geometry1,)),
+    Geometry.TensorProductGeometry((geometry1,)),
 )
 basic_tests(TP_B1_b, answers_1b)
 

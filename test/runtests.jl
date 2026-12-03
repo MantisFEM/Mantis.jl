@@ -6,8 +6,8 @@ using Test
 @testset verbose = true "GeneralHelpers" begin
     include("GeneralHelpers/runtests.jl")
 end
-@testset verbose = true "Mesh" begin
-    include("Mesh/runtests.jl")
+@testset verbose = true "Topology" begin
+    include("Topology/runtests.jl")
 end
 @testset verbose = true "TensorProducts" begin
     include("TensorProducts/runtests.jl")
@@ -15,14 +15,14 @@ end
 @testset verbose = true "Points" begin
     include("Points/runtests.jl")
 end
+@testset verbose = true "Quadrature" begin
+    include("Quadrature/runtests.jl")
+end
 @testset verbose = true "Geometry" begin
     include("Geometry/runtests.jl")
 end
 @testset verbose = true "FunctionSpaces" begin
     include("FunctionSpaces/runtests.jl")
-end
-@testset verbose = true "Quadrature" begin
-    include("Quadrature/runtests.jl")
 end
 @testset verbose = true "Forms" begin
     include("Forms/runtests.jl")
