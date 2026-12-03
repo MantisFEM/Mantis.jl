@@ -4,7 +4,7 @@
 
 # **Mantis**
 
-High-order, structure-preserving PDE solver written in Julia.
+High-order, structure-preserving finite element methods written in Julia.
 
 [![docs:stable](https://img.shields.io/badge/docs-stable-purple)](https://mantisfem.github.io/Mantis.jl/stable/)
 [![docs:dev](https://img.shields.io/badge/docs-dev-purple)](https://mantisfem.github.io/Mantis.jl/dev/)
@@ -21,8 +21,8 @@ High-order, structure-preserving PDE solver written in Julia.
 This package is designed based on the Finite Element Exterior Calculus (FEEC) framework,
 which provides a rigorous foundation for designing structure-preserving discretisations for
 partial differential equations (PDEs).
-Notable examples include PDES arising in electromagnetism, fluid flows, and elasticity.
-Such discretisations require finite element spaces which discretize the Hilbert complexes
+Notable examples include PDEs arising in electromagnetism, fluid flow, and elasticity.
+Such discretisations require finite element spaces which discretise the Hilbert complexes
 associated to the PDEs, such as the de Rham complex for Maxwell's equations.
 
 One of the main goals of `Mantis` is giving researchers a tool with which they can test
@@ -31,10 +31,10 @@ To that end, `Mantis` provides users with a flexible, extensible environment whe
 focus on the novelty of their approach, while letting the abstractions in the codebase take
 care of the rest.
 
-An important part of the flexibility we provide comes from the ease of enlarging the
-discrete function spaces we support.
-We do this by expressing (almost) every function space in terms of a canonical basis that
-this is linearly combined at every element.
+An important part of the flexibility we provide comes from the ease of enlarging the class
+of discrete function spaces we support.
+We do this by expressing (almost) every function space in terms of a canonical basis that is
+linearly combined at every element.
 This makes defining new spaces that fit-in with the rest of the code relatively quick and
 simple.
 Out of the box, `Mantis` supports classical piecewise polynomial spaces; high-regularity
@@ -54,7 +54,7 @@ import Pkg
 
 Pkg.add("Mantis")
 ```
-More information on Julia's package and project management can be found [here](https://docs.julialang.org/en/v1/stdlib/Pkg/).
+More information on Julia's package and environment management can be found [here](https://docs.julialang.org/en/v1/stdlib/Pkg/).
 
 ## Examples
 
