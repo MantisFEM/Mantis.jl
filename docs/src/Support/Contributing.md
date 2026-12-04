@@ -81,14 +81,14 @@ others are specific for each case.
 The following guidelines are specific to each type of contribution, so feel free to go
 straight to the part that concerns your contribution.
 
-1. [New feature](@ref)
-2. [Bug fix](@ref)
-3. [Performance](@ref)
-4. [Refactor](@ref)
-5. [Tests](@ref)
-6. [Documentation](@ref)
+1. [New feature](@ref Contributing-Feature)
+2. [Bug fix](@ref Contributing-Bug)
+3. [Performance](@ref Contributing-Performance)
+4. [Refactor](@ref Contributing-Refactor)
+5. [Tests](@ref Contributing-Tests)
+6. [Documentation](@ref Contributing-Documentation)
 
-#### New feature
+#### [New feature](@id Contributing-Feature)
 
 1. Part of the commits in this case will be identified by `feat:`. It's okay to make a
    single `feat: add foo feature` commit adding everything that is relevant to your new
@@ -108,7 +108,7 @@ straight to the part that concerns your contribution.
    tests should be written in separate `test:` commits, as these are not essential to
    understand your feature. Instead, they serve the separate goal of validating it.
 
-#### Bug fix
+#### [Bug fix](@id Contributing-Bug)
 
 1. Hopefully your contribution here will be small, so it should in principle fit under a
    single `fix:` commit. If by any chance you happen to fix several unrelated bugs please
@@ -118,7 +118,7 @@ straight to the part that concerns your contribution.
    case where that bug occurs. As such, consider accompanying your `fix:` commit with a
    `test:` commit that would have prevented that bug from going unnoticed.
 
-#### Performance
+#### [Performance](@id Contributing-Performance)
 
 1. Commits for this contribution should be identified with `perf:`. Since it is expected
    that the contribution provides some improvement, be that in terms of speed, memory, or
@@ -131,13 +131,13 @@ straight to the part that concerns your contribution.
    0
    ```
 
-#### Refactor
+#### [Refactor](@id Contributing-Refactor)
 
 1. The purpose of this contribution is to improve the readability or clarity of some part of
    the code. As such, please include a one-sentence description of what you think is
-   improved by your change. Commits of this type should be labelled with `refactor:`.
+   improved by your change. Commits of this type should be labeled with `refactor:`.
 
-#### Tests
+#### [Tests](@id Contributing-Tests)
 
 1. As you probably guessed, commits in this contribution should be given the identifier
    `test:`. If you are contributing multiple tests, with distinct purposes, please try to
@@ -146,10 +146,10 @@ straight to the part that concerns your contribution.
    complicated method, whose arguments are themselves non-trivial, it's preferable to test
    each constituent method individually, desirably with simple arguments.
 3. If the previous point seems impossible to achieve, then it's likely that the code you are
-   trying to test is too convoluted and should be distilled into several simpler methods.
-   Maybe a [Refactor](@ref) contribution is also due.
+   trying to test is too convoluted and should be split into several simpler methods.
+   Maybe a [Refactor](@ref Contributing-Refactor) contribution is also due.
 
-#### Documentation
+#### [Documentation](@id Contributing-Documentation)
 
 1. For this contribution, the commit label should be `doc:`. As with other types of commits,
    it's good practice to keep commits separate if you are adding documentation to different
