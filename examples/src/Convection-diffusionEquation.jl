@@ -4,10 +4,10 @@
 
 # We solve the two-dimensional convection-diffusion equation with Dirichlet boundary conditions, i.e.
 # ```math
-# \frac{\partial u}{\partial t} + \mathbf{v} \cdot \nabla u - D \nabla^2 u = f(x,y,t),\quad \text{for}\quad (x,y)\in (0,L_x) \times (0,L_y) =: \Omega \quad \text{and}\quad t > 0,
+# \frac{\partial u}{\partial t} + \mathbf{v} \cdot \nabla u - D \nabla^2 u = f(x,y,t),\quad \mathrm{for}\quad (x,y)\in (0,L_x) \times (0,L_y) =: \Omega \quad \mathrm{and}\quad t > 0,
 # ```
 # ```math
-# u(x,0,t) = u_{\text{bottom}},\quad u(x,L_y,t) = u_{\text{top}},\quad u(0,y,t) = u_{\text{left}},\quad u(L_x,y,t) = u_{\text{right}},
+# u(x,0,t) = u_{\mathrm{bottom}},\quad u(x,L_y,t) = u_{\mathrm{top}},\quad u(0,y,t) = u_{\mathrm{left}},\quad u(L_x,y,t) = u_{\mathrm{right}},
 # ```
 # ```math
 # u(x,y,0) = g(x,y),
@@ -20,13 +20,14 @@
 # - ``L_x, L_y`` are the width and length of the domain,
 # - ``u(x,y,t)`` is the variable of interest,
 # - ``f(x,y,t)`` is the source/sink term,
-# - ``u_{\text{bottom}}, u_{\text{top}}, u_{\text{left}}, u_{\text{right}}`` are the boundary values,
+# - ``u_{\mathrm{bottom}}, u_{\mathrm{top}}, u_{\mathrm{left}}, u_{\mathrm{right}}`` are the boundary values,
 # - ``g(x,y)`` is the initial profile.
-#
+# 
 # To test the implementation, we use the analytical steady-state (so ``\frac{\partial u}{\partial t} = 0``) solution ``u(x,y) = \sin(\frac{m_x \pi}{L_x} x) \sin(\frac{m_y \pi}{L_y} y)`` with ``m_x, m_y\in \mathbb{N}``.
 
 using Mantis
 using GLMakie
+using DisplayAs #hide
 
 ## Velocity field
 v = [1.0, 1.0]
@@ -44,9 +45,9 @@ m_y = 2
 u_analytical_expression(x) = [@. sin(m_x*π/L_x * x[:, 1]) * sin(m_y*π/L_y * x[:, 2])]
 
 ## Source/sink term
-f_expression(x) = [@. v[1] * m_x*π/L_x * cos(m_x*π/L_x * x[:, 1]) * sin(m_y*π/L_y * x[:, 2]) + 
-                      v[2] * m_y*π/L_y * sin(m_x*π/L_x * x[:, 1]) * cos(m_y*π/L_y * x[:, 2]) + 
-                      D * ((m_x*π/L_x)^2 + (m_y*π/L_y)^2) * sin(m_x*π/L_x * x[:, 1]) * sin(m_y*π/L_y * x[:, 2])]
+f_expression(x) = [@. v[1] * m_x * π/L_x * cos(m_x*π/L_x * x[:, 1]) * sin(m_y*π/L_y * x[:, 2]) +
+    v[2] * m_y * π/L_y * sin(m_x*π/L_x * x[:, 1]) * cos(m_y*π/L_y * x[:, 2]) +
+    D * ((m_x*π/L_x)^2 + (m_y*π/L_y)^2) * sin(m_x*π/L_x * x[:, 1]) * sin(m_y*π/L_y * x[:, 2])]
 
 ## Boundary values
 u_bottom = 0.0
@@ -81,7 +82,7 @@ V_h = FunctionSpaces.create_bspline_space((0.0, 0.0), (L_x, L_y), (num_elements_
 V⁰ = Forms.FormSpace(0, V_h, L"V^0")
 
 ## Use the expressions as form fields
-u_analytical = Forms.AnalyticalFormField(0, u_analytical_expression, geometry, L"u_{\text{analytical}}")
+u_analytical = Forms.AnalyticalFormField(0, u_analytical_expression, geometry, L"u_{\mathrm{analytical}}")
 f = Forms.AnalyticalFormField(0, f_expression, geometry, "f")
 g = Forms.AnalyticalFormField(0, g_expression, geometry, "g");
 
@@ -89,50 +90,76 @@ g = Forms.AnalyticalFormField(0, g_expression, geometry, "g");
 
 # We define the trial and test space, respectively, as
 # ```math
-# S_h := \{v_h(x,y) \in V_h\ :\ v_h(x,0) = u_{\text{bottom}},\ v_h(x,L_y) = u_{\text{top}},\ v_h(0,y) = u_{\text{left}},\ v_h(L_x,y) = u_{\text{right}}\},
+# S_h := \{v_h(x,y) \in V_h\ :\ v_h(x,0) = u_{\mathrm{bottom}},\ v_h(x,L_y) = u_{\mathrm{top}},\ v_h(0,y) = u_{\mathrm{left}},\ v_h(L_x,y) = u_{\mathrm{right}}\},
 # ```
 # ```math
 # W_h := \{v_h(x,y) \in V_h\ :\ v_h(x,0) = 0,\ v_h(x,L_y) = 0,\ v_h(0,y) = 0,\ v_h(L_x,y) = 0\}.
 # ```
-#
+# 
 # The weak problem is then: find ``u_h(x,y,t)\in S_h`` at fixed time ``t`` such that
 # ```math
-# \int_{\Omega} \frac{\partial u_h}{\partial t} w_h d\mathbf{x} + \int_{\Omega} (\mathbf{v} \cdot \nabla u_h) w_h d\mathbf{x} - D \int_{\Omega} (\nabla^2 u_h) w_h d\mathbf{x} = \int_{\Omega} f w_h d\mathbf{x},\quad \forall w_h \in W_h.
+# \int_{\Omega} w_h \frac{\partial u_h}{\partial t} \ \mathrm{d}\mathbf{x} + \int_{\Omega} w_h (\mathbf{v} \cdot \nabla u_h) \mathrm{d}\mathbf{x} - D \int_{\Omega} w_h \nabla^2 u_h \mathrm{d}\mathbf{x} = \int_{\Omega} w_h f \mathrm{d}\mathbf{x},\quad \forall w_h \in W_h.
 # ```
-#
+# 
 # Using integration by parts and the homogeneous boundary conditions of ``w_h`` gives
 # ```math
-# \int_{\Omega} \frac{\partial u_h}{\partial t} w_h d\mathbf{x} + \int_{\Omega} (\mathbf{v} \cdot \nabla u_h) w_h d\mathbf{x} + D \int_{\Omega} \nabla u_h \cdot \nabla w_h d\mathbf{x} = \int_{\Omega} f w_h d\mathbf{x},\quad \forall w_h \in W_h.
+# \int_{\Omega} w_h \frac{\partial u_h}{\partial t} \mathrm{d}\mathbf{x} + \int_{\Omega} w_h (\mathbf{v} \cdot \nabla u_h) \mathrm{d}\mathbf{x} + D \int_{\Omega} \nabla w_h \cdot \nabla u_h \mathrm{d}\mathbf{x} = \int_{\Omega} w_h f \mathrm{d}\mathbf{x},\quad \forall w_h \in W_h.
 # ```
-#
+# 
 # Let ``\phi_i(x,y),\ i = 1,\ldots,n`` form a basis for ``V_h``. Then we can write ``u_h(x,y,t) = \sum_{j=1}^n c_j(t) \phi_j(x,y)``. Since all ``w_h \in W_h`` are also linear combinations of the ``\phi_i``, the following ``n`` equations must be satisfied:
 # ```math
-# \int_{\Omega} \frac{\partial}{\partial t} (\sum_{j=1}^n c_j \phi_j) \phi_i d\mathbf{x} + \int_{\Omega} (\mathbf{v} \cdot \nabla (\sum_{j=1}^n c_j \phi_j)) \phi_i d\mathbf{x} + D \int_{\Omega} \nabla (\sum_{j=1}^n c_j \phi_j) \cdot \nabla \phi_i d\mathbf{x} = \int_{\Omega} f \phi_i d\mathbf{x},\quad i = 1,\ldots,n
+# \int_{\Omega} \phi_i \frac{\partial}{\partial t} (\sum_{j=1}^n c_j \phi_j) \mathrm{d}\mathbf{x} + \int_{\Omega} \phi_i (\mathbf{v} \cdot \nabla (\sum_{j=1}^n c_j \phi_j)) \mathrm{d}\mathbf{x} + D \int_{\Omega} \nabla \phi_i \cdot \nabla (\sum_{j=1}^n c_j \phi_j) \mathrm{d}\mathbf{x} = \int_{\Omega} \phi_i f \mathrm{d}\mathbf{x},\quad i = 1,\ldots,n
 # ```
 # ```math
-# \iff \sum_{j=1}^n \frac{dc_j}{dt} \int_{\Omega} \phi_j \phi_i d\mathbf{x} + \sum_{j=1}^n c_j \int_{\Omega} (\mathbf{v} \cdot \nabla \phi_j) \phi_i d\mathbf{x} + D \sum_{j=1}^n c_j \int_{\Omega} \nabla \phi_j \cdot \nabla \phi_i d\mathbf{x} = \int_{\Omega} f \phi_i d\mathbf{x},\quad i = 1,\ldots,n.
+# \iff \sum_{j=1}^n \frac{\mathrm{d}c_j}{\mathrm{d}t} \int_{\Omega} \phi_i \phi_j \mathrm{d}\mathbf{x} + \sum_{j=1}^n c_j \int_{\Omega} \phi_i (\mathbf{v} \cdot \nabla \phi_j) \mathrm{d}\mathbf{x} + D \sum_{j=1}^n c_j \int_{\Omega} \nabla \phi_i \cdot \nabla \phi_j \mathrm{d}\mathbf{x} = \int_{\Omega} \phi_i f \mathrm{d}\mathbf{x},\quad i = 1,\ldots,n.
 # ```
-#
+# 
 # Denote the set of indices corresponding to the ``\phi_i`` that are equal to ``1`` on some part of the boundary by ``I_b``, and the set of indices corresponding to the ``\phi_i`` that are zero on the boundaries by ``I_i``. Then, the values of ``c_i`` with ``i\in I_b`` are determined by the corresponding boundary values ``u_i``. This leaves us with
 # ```math
-# \sum_{j \in I_i} \frac{dc_j}{dt} \int_{\Omega} \phi_j \phi_i d\mathbf{x} + \sum_{j \in I_i} c_j \int_{\Omega} (\mathbf{v} \cdot \nabla \phi_j) \phi_i d\mathbf{x} + D \sum_{j \in I_i} c_j \int_{\Omega} \nabla \phi_j \cdot \nabla \phi_i d\mathbf{x} = \int_{\Omega} f \phi_i d\mathbf{x} - (\sum_{j \in I_b} u_j \int_{\Omega} (\mathbf{v} \cdot \nabla \phi_j) \phi_i d\mathbf{x} + D \sum_{j \in I_b} u_j \int_{\Omega} \nabla \phi_j \cdot \nabla \phi_i d\mathbf{x}),\quad i \in I_i.
+# \sum_{j \in I_i} \frac{\mathrm{d}c_j}{\mathrm{d}t} \int_{\Omega} \phi_i \phi_j \mathrm{d}\mathbf{x} + \sum_{j \in I_i} c_j \int_{\Omega} \phi_i (\mathbf{v} \cdot \nabla \phi_j) \mathrm{d}\mathbf{x} + D \sum_{j \in I_i} c_j \int_{\Omega} \nabla \phi_i \cdot \nabla \phi_j \mathrm{d}\mathbf{x} = \int_{\Omega} \phi_i f \mathrm{d}\mathbf{x} - (\sum_{j \in I_b} u_j \int_{\Omega} \phi_i (\mathbf{v} \cdot \nabla \phi_j) \mathrm{d}\mathbf{x} + D \sum_{j \in I_b} u_j \int_{\Omega} \nabla \phi_i \cdot \nabla \phi_j \mathrm{d}\mathbf{x}),\quad i \in I_i.
 # ```
-#
+# 
 # We can write this system of equations as
 # ```math
-# \mathbf{M} \frac{d\mathbf{C}}{dt} + \mathbf{KC} = \mathbf{F} - \mathbf{F}^b \mathbf{U}^b,
+# \mathbf{M} \frac{\mathrm{d}\mathbf{C}}{\mathrm{d}t} + \mathbf{KC} = \mathbf{F} - \mathbf{F}^b \mathbf{U}^b,
 # ```
 # with:
-# - ``\mathbf{M}_{ij} = \int_{\Omega} \phi_j \phi_i d\mathbf{x},``
-# - ``\mathbf{K}_{ij} = \int_{\Omega} (\mathbf{v} \cdot \nabla \phi_j) \phi_i d\mathbf{x} + D \int_{\Omega} \nabla \phi_j \cdot \nabla \phi_i d\mathbf{x},``
-# - ``\mathbf{F}_i = \int_{\Omega} f \phi_i d\mathbf{x},``
-# - ``\mathbf{F}_{ij}^b = \int_{\Omega} (\mathbf{v} \cdot \nabla \phi_j) \phi_i d\mathbf{x} + D \int_{\Omega} \nabla \phi_j \cdot \nabla \phi_i d\mathbf{x},``
+# - ``\mathbf{M}_{ij} = \int_{\Omega} \phi_i \phi_j \mathrm{d}\mathbf{x},``
+# - ``\mathbf{K}_{ij} = \int_{\Omega} \phi_i (\mathbf{v} \cdot \nabla \phi_j) \mathrm{d}\mathbf{x} + D \int_{\Omega} \nabla \phi_i \cdot \nabla \phi_j \mathrm{d}\mathbf{x},``
+# - ``\mathbf{F}_i = \int_{\Omega} \phi_i f \mathrm{d}\mathbf{x},``
+# - ``\mathbf{F}_{ij}^b = \int_{\Omega} \phi_i (\mathbf{v} \cdot \nabla \phi_j) \mathrm{d}\mathbf{x} + D \int_{\Omega} \nabla \phi_i \cdot \nabla \phi_j \mathrm{d}\mathbf{x},``
 # - ``\mathbf{U}_j^b = u_j.``
-#
-# For the convection term, we turn the velocity field ``\mathbf{v}`` into a ``1``-form ``\mathbf{v}^1``, and use the following expression for the interior product with the ``k = 1``-form ``\text{d}u^0`` in ``n=2`` dimensions: 
+
+# ### Translation to differential forms
+
+# We now write the system of equations in terms of differential forms, since this is the language that Mantis uses. For the ``L^2`` inner product between two differential ``k``-forms, it holds that
 # ```math
-# \iota_{\mathbf{v}} \text{d}u^0 = (-1)^{k(n-k)} \star (\star \text{d}u^0 \wedge \mathbf{v}^1) = (-1)^{1(2-1)} \star (\star \text{d}u^0 \wedge \mathbf{v}^1) = - \star (\star \text{d}u^0 \wedge \mathbf{v}^1).
+# (\alpha^k, \beta^k)_{L^2(\Omega)} = \int_{\Omega} \alpha^k \wedge \star \beta^k.
 # ```
+# Using the ``0``-forms ``w^0`` as test forms, ``u^0`` as trial forms, and ``f^0`` as the source/sink term, we can write
+# ```math
+# \int_{\Omega} \phi_i \phi_j \mathrm{d}\mathbf{x}\ \rightarrow\ \int_{\Omega} w^0 \wedge \star u^0,\quad \int_{\Omega} \phi_i f \mathrm{d}\mathbf{x}\ \rightarrow\ \int_{\Omega} w^0 \wedge \star f^0.
+# ```
+# To represent the gradient of the test and trial functions, we can use the exterior derivative ``\mathrm{d}`` to obtain the ``1``-forms ``\mathrm{d}w^0`` and ``\mathrm{d}u^0``:
+# ```math
+# \int_{\Omega} \nabla \phi_i \cdot \nabla \phi_j \mathrm{d}\mathbf{x}\ \rightarrow \ \int_{\Omega} \mathrm{d}w^0 \wedge \star \mathrm{d}u^0.
+# ```
+# 
+# In the convection term, we use the velocity field ``\mathbf{v}`` as a ``1``-form ``\mathbf{v}^1``, and use the following expression for the interior product with the ``k = 1``-form ``\mathrm{d}u^0`` in ``n=2`` dimensions: 
+# ```math
+# \mathbf{v} \cdot \nabla \phi_j\ \rightarrow\ \iota_{\mathbf{v}} \mathrm{d}u^0 = (-1)^{k(n-k)} \star (\star \mathrm{d}u^0 \wedge \mathbf{v}^1) = (-1)^{1(2-1)} \star (\star \mathrm{d}u^0 \wedge \mathbf{v}^1) = - \star (\star \mathrm{d}u^0 \wedge \mathbf{v}^1).
+# ```
+# The entire term can then be written as
+# ```math
+# \int_{\Omega} \phi_i (\mathbf{v} \cdot \nabla \phi_j) \mathrm{d}\mathbf{x}\ \rightarrow\ \int_{\Omega} w^0 \wedge \star (- \star (\star \mathrm{d}u^0 \wedge \mathbf{v}^1)) = - \int_{\Omega} w^0 \wedge \star \mathrm{d}u^0 \wedge \mathbf{v}^1.
+# ```
+# 
+# The system of equations can now be assembled with:
+# - ``\mathbf{M}_{ij} = \int_{\Omega} w^0 \wedge \star u^0,``
+# - ``\mathbf{K}_{ij} = - \int_{\Omega} w^0 \wedge \star \mathrm{d}u^0 \wedge \mathbf{v}^1 + D \int_{\Omega} \mathrm{d}w^0 \wedge \star \mathrm{d}u^0,``
+# - ``\mathbf{F}_i = \int_{\Omega} w^0 \wedge \star f^0,``
+# - ``\mathbf{F}_{ij}^b = - \int_{\Omega} w^0 \wedge \star \mathrm{d}u^0 \wedge \mathbf{v}^1 + D \int_{\Omega} \mathrm{d}w^0 \wedge \star \mathrm{d}u^0,``
+# - ``\mathbf{U}_j^b = u_j.``
 
 ## Function to assemble the system matrices
 function assemble_system_matrices(
@@ -142,7 +169,7 @@ function assemble_system_matrices(
     D::Float64,
     dΩ::Quadrature.AbstractQuadratureRule,
 )
-    
+
     weak_form_inputs = Assemblers.WeakFormInputs(V, f)
 
     w⁰ = Assemblers.get_test_form(weak_form_inputs)
@@ -170,7 +197,7 @@ function assemble_system_matrices(
     weak_form = Assemblers.WeakForm(lhs_expressions, rhs_expressions, weak_form_inputs)
     B, _ = Assemblers.assemble(weak_form)
 
-    return M, A .+ D.*B, F
+    return M, A .+ D .* B, F
 end
 
 ## Define the quadrature
@@ -187,7 +214,7 @@ v¹ = Forms.AnalyticalFormField(1, v_expression, geometry, "v")
 M, K, F = assemble_system_matrices(V⁰, f, v¹, D, dΩ)
 
 ## Remove the unecessary parts of the matrices
-all_ids = collect(1:size(M,1))
+all_ids = collect(1:size(M, 1))
 boundary_ids = Forms.trace_basis_idxs(V⁰)
 interior_ids = setdiff(all_ids, boundary_ids)
 
@@ -215,7 +242,7 @@ U_b = vcat(
 # ```math
 # \mathbf{KC} = \mathbf{F} - \mathbf{F}^b \mathbf{U}^b.
 # ```
-#
+# 
 # Because we know the analytical steady-state solution, we can calculate the error of the approximation.
 
 ## Solution field for the time-independent problem
@@ -235,7 +262,7 @@ println("L2 norm of error for time-independent problem: $(error)")
 function evaluate_solution(u_h)
     geometry = Forms.get_geometry(u_h)
     num_elements = Geometry.get_num_elements(geometry)
-    xi = Points.TensorProductPoints((LinRange(0.0, 1.0, 25),LinRange(0.0, 1.0, 25)))
+    xi = Points.TensorProductPoints((LinRange(0.0, 1.0, 25), LinRange(0.0, 1.0, 25)))
 
     all_x = Vector{Float64}(undef, 25^2 * prod(num_elements))
     all_y = Vector{Float64}(undef, 25^2 * prod(num_elements))
@@ -245,9 +272,9 @@ function evaluate_solution(u_h)
         form_eval, _ = Forms.evaluate(u_h, element_id, xi)
         x = Geometry.evaluate(geometry, element_id, xi)
 
-        all_x[((element_id - 1) * 25^2 + 1):((element_id) * 25^2)] = x[:, 1]
-        all_y[((element_id - 1) * 25^2 + 1):((element_id) * 25^2)] = x[:, 2]
-        all_u[((element_id - 1) * 25^2 + 1):((element_id) * 25^2)] = form_eval[1]
+        all_x[((element_id-1)*25^2+1):((element_id)*25^2)] = x[:, 1]
+        all_y[((element_id-1)*25^2+1):((element_id)*25^2)] = x[:, 2]
+        all_u[((element_id-1)*25^2+1):((element_id)*25^2)] = form_eval[1]
     end
 
     return all_x, all_y, all_u
@@ -258,11 +285,10 @@ xe_analytical, ye_analytical, ue_analytical = evaluate_solution(u_analytical)
 xe_h, ye_h, ue_h = evaluate_solution(u_h)
 xe_err, ye_err, ue_err = evaluate_solution(u_analytical - u_h)
 
-GLMakie.activate!(inline=true)
-fig = Figure(size=(1500, 500))
+fig = Figure(size=(1000, 500))
 
 Label(
-    fig[0, 1:5],
+    fig[0, 1:3],
     "Solution of time-independent convection-diffusion equation",
     fontsize=20,
     font=:bold,
@@ -311,9 +337,22 @@ p2 = scatter!(
 
 Colorbar(fig[1, 3], p1, label=L"u, u_h")
 
+fig = DisplayAs.Text(DisplayAs.PNG(fig)) #hide
+
+fig_err = Figure(size=(650, 500))
+
+Label(
+    fig_err[0, 1:2],
+    "Error of time-independent convection-diffusion equation",
+    fontsize=20,
+    font=:bold,
+    tellwidth=false,
+    halign=:center
+)
+
 ax3 = Axis(
-    fig[1, 4],
-    title="Error",
+    fig_err[1, 1],
+    title="Analytical solution - Approximation",
     xlabel=L"x",
     ylabel=L"y",
     aspect=DataAspect()
@@ -332,17 +371,15 @@ p3 = scatter!(
     markersize=5
 )
 
-Colorbar(fig[1, 5], p3, label=L"u-u_h")
+Colorbar(fig_err[1, 2], p3, label=L"u-u_h");
 
-save("Convection-diffusion_2D.png", fig)
-println("Solution of time-independent problem saved as Convection-diffusion_2D.png")
-display(fig);
+fig_err = DisplayAs.Text(DisplayAs.PNG(fig_err)) #hide
 
 # ## Solving the time-dependent problem
 
 # Finally, we use the explicit midpoint time integration scheme to solve the time-dependent problem given by
 # ```math
-# \mathbf{M} \frac{d\mathbf{C}}{dt} + \mathbf{KC} = \mathbf{F} - \mathbf{F}^b \mathbf{U}^b.
+# \mathbf{M} \frac{\mathrm{d}\mathbf{C}}{\mathrm{d}t} + \mathbf{KC} = \mathbf{F} - \mathbf{F}^b \mathbf{U}^b.
 # ```
 
 ## Time step size
@@ -449,4 +486,7 @@ record(
 ) do t
     return time[] = t
 end
-println("Solution of time-dependent problem saved as Convection-diffusion_2D.mp4")
+
+# ```@raw html
+# <video autoplay loop muted playsinline controls src="./Convection-diffusion_2D.mp4" />
+# ```
