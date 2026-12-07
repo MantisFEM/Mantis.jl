@@ -1,85 +1,71 @@
 ############################################################################################
 #                                    Form construction                                     #
 ############################################################################################
-function build_form_field(
-    form_space::AbstractFormSpace; label::Union{AbstractString, Nothing}=nothing
-)
-    if isnothing(label)
-        new_label = Forms.get_label(form_space)
-    else
-        new_label = label
-    end
-
-    return FormField(form_space, zeros(get_num_basis(form_space)), new_label)
+function build_form_field(form::AbstractFormSpace, label::Nothing=nothing)
+    return FormField(form, zeros(get_num_basis(form)), Forms.get_label(form))
+end
+function build_form_field(form::AbstractFormSpace, label::AbstractString)
+    return FormField(form, zeros(get_num_basis(form)), label)
 end
 
 function build_form_field(
-    form_space::AbstractFormSpace,
-    coeffs::Vector{Float64};
-    label::Union{AbstractString, Nothing}=nothing,
+    form::AbstractFormSpace, coeffs::Vector{Float64}, label::Nothing=nothing
 )
-    if length(coeffs) != get_num_basis(form_space)
-        throw(
-            ArgumentError("""\
-                Size mismatch. Number of given coefficients differs from the dimension of\
-                `form_space`. The given numbers were $(length(coeffs)) and \
-                $(get_num_basis(form_space)), respectively.
-                """)
-        )
-    end
-
-    if isnothing(label)
-        new_label = Forms.get_label(form_space)
-    else
-        new_label = label
-    end
-
-    return FormField(form_space, coeffs, new_label)
+    return FormField(form, coeffs, Forms.get_label(form))
+end
+function build_form_field(
+    form::AbstractFormSpace, coeffs::Vector{Float64}, label::AbstractString
+)
+    return FormField(form, coeffs, label)
 end
 
 function build_form_fields(
-    form_spaces::FS; labels::Union{L, Nothing}=nothing
+    form_spaces::FS, labels::Nothing=nothing
+) where {num_forms, FS <: NTuple{num_forms, AbstractFormSpace}}
+    new_labels = ntuple(num_forms) do _
+        return nothing
+    end
+
+    return map(build_form_field, form_spaces, new_labels)
+end
+function build_form_fields(
+    form_spaces::FS, labels::L
 ) where {
     num_forms,
     FS <: NTuple{num_forms, AbstractFormSpace},
     L <: NTuple{num_forms, AbstractString},
 }
-    if isnothing(labels)
-        labels = ntuple(num_forms) do _
-            return nothing
-        end
-    end
-
-    form_fields = ntuple(num_forms) do i
-        return build_form_field(form_spaces[i]; label=labels[i])
-    end
-
-    return form_fields
+    return map(build_form_field, form_spaces, labels)
 end
 
 function build_form_fields(
-    form_spaces::FS, coeffs::Vector{Float64}; labels::Union{L, Nothing}=nothing
+    form_spaces::FS, coeffs::Vector{Float64}, labels::Nothing=nothing
+) where {num_forms, FS <: NTuple{num_forms, AbstractFormSpace}}
+    new_labels = ntuple(num_forms) do _
+        return nothing
+    end
+
+    num_basis_per_form = map(get_num_basis, form_spaces)
+    start_ids = (0, cumsum(num_basis_per_form)...)
+    split_coeffs = ntuple(num_forms) do i
+        return coeffs[(start_ids[i] + 1):start_ids[i + 1]]
+    end
+
+    return map(build_form_field, form_spaces, split_coeffs, new_labels)
+end
+
+function build_form_fields(
+    form_spaces::FS, coeffs::Vector{Float64}, labels::L
 ) where {
     num_forms, FS <: NTuple{num_forms, AbstractFormSpace}, L <: NTuple{num_forms, String}
 }
-    if isnothing(labels)
-        labels = ntuple(num_forms) do _
-            return nothing
-        end
+    num_basis_per_form = map(get_num_basis, form_spaces)
+    start_ids = (0, cumsum(num_basis_per_form)...)
+    split_coeffs = ntuple(num_forms) do i
+        return coeffs[(start_ids[i] + 1):start_ids[i + 1]]
     end
 
-    start_id = 1
-    form_fields = ntuple(num_forms) do i
-        num_coeffs = get_num_basis(form_spaces[i])
-        ff = build_form_field(
-            form_spaces[i], coeffs[start_id:(start_id + num_coeffs - 1)]; label=labels[i]
-        )
-        start_id += num_coeffs
-
-        return ff
-    end
-
-    return form_fields
+    return map(build_form_field, form_spaces, split_coeffs, labels)
 end
 
 ################################################################################
