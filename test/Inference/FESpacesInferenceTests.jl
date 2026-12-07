@@ -109,6 +109,56 @@ HB_Simp1 = FunctionSpaces.HierarchicalSpace(hgeo, hgeo, scalings, SelSimp, HB)
 THB_Std1 = FunctionSpaces.HierarchicalSpace(hgeo, hgeo, scalings, SelStd, THB)
 THB_Simp1 = FunctionSpaces.HierarchicalSpace(hgeo, hgeo, scalings, SelSimp, THB)
 
+# Unstructured
+# C0Space
+# 1D, 3 patches with a reversed one.
+C0_topology_1D = Topology.MeshTopology([(1, 2), (3, 2), (3, 4)], Topology.LINE, Val(3))
+C0_geometry_1D = Geometry.CartesianGeometry(
+    ((LinRange(0.0, 1.0, 3),), (LinRange(0.0, 1.0, 4),), (LinRange(0.0, 1.0, 3),)),
+    C0_topology_1D,
+)
+C0_patches_1D = ntuple(
+    i -> FunctionSpaces.create_bspline_space((0.0,), (1.0,), ((2, 3, 2)[i],), (2,), (1,)), 3
+)
+C0_1D = FunctionSpaces.C0Space(C0_patches_1D, C0_geometry_1D)
+@test_opt FunctionSpaces.C0Space(C0_patches_1D, C0_geometry_1D)
+# 2D, 2 patches with a flipped edge.
+C0_topology_2D = Topology.MeshTopology(((1, 2, 3, 4), (3, 2, 5, 6)), Topology.QUAD)
+C0_geometry_2D = Geometry.CartesianGeometry(
+    (
+        (LinRange(0.0, 1.0, 4), LinRange(0.0, 1.0, 5)),
+        (LinRange(0.0, 1.0, 5), LinRange(0.0, 1.0, 3)),
+    ),
+    C0_topology_2D,
+)
+C0_patches_2D = (
+    FunctionSpaces.create_bspline_space((0.0, 0.0), (1.0, 1.0), (3, 4), (2, 2), (1, 1)),
+    FunctionSpaces.create_bspline_space((0.0, 0.0), (1.0, 1.0), (4, 2), (2, 2), (1, 1)),
+)
+C0_2D = FunctionSpaces.C0Space(C0_patches_2D, C0_geometry_2D)
+@test_opt FunctionSpaces.C0Space(C0_patches_2D, C0_geometry_2D)
+# 3D, 2 patches with a transposed face.
+C0_topology_3D = Topology.MeshTopology(
+    ((1, 2, 3, 4, 5, 6, 7, 8), (2, 6, 7, 3, 9, 11, 12, 10)), Topology.HEX
+)
+C0_geometry_3D = Geometry.CartesianGeometry(
+    (
+        (LinRange(0.0, 1.0, 3), LinRange(0.0, 1.0, 4), LinRange(0.0, 1.0, 5)),
+        (LinRange(0.0, 1.0, 5), LinRange(0.0, 1.0, 4), LinRange(0.0, 1.0, 3)),
+    ),
+    C0_topology_3D,
+)
+C0_patches_3D = (
+    FunctionSpaces.create_bspline_space(
+        (0.0, 0.0, 0.0), (1.0, 1.0, 1.0), (2, 3, 4), (2, 2, 2), (1, 1, 1)
+    ),
+    FunctionSpaces.create_bspline_space(
+        (0.0, 0.0, 0.0), (1.0, 1.0, 1.0), (4, 3, 2), (2, 2, 2), (1, 1, 1)
+    ),
+)
+C0_3D = FunctionSpaces.C0Space(C0_patches_3D, C0_geometry_3D)
+@test_opt FunctionSpaces.C0Space(C0_patches_3D, C0_geometry_3D)
+
 spaces = (
     B1,
     B1multi,
@@ -133,6 +183,9 @@ spaces = (
     HB_Simp1,
     THB_Std1,
     THB_Simp1,
+    C0_1D,
+    C0_2D,
+    C0_3D,
 )
 
 # Note that JET only uses the types of the inputs, so which numbers we pick
@@ -241,6 +294,14 @@ for space in spaces
     elseif typeof(space) <: FunctionSpaces.HierarchicalSpace
         @test_opt FunctionSpaces.get_support(space, element_id)
         @test_call FunctionSpaces.get_support(space, element_id)
+
+    elseif typeof(space) <: FunctionSpaces.C0Space
+        @test_opt FunctionSpaces.get_patch_spaces(space)
+        @test_opt FunctionSpaces.get_num_elements_per_patch(space)
+        @test_opt FunctionSpaces.get_element_lengths(space, element_id)
+        @test_opt FunctionSpaces.get_element_vertices(space, element_id)
+        @test_opt FunctionSpaces.get_support(space, basis_id)
+
     else
         println("No methods specific to ", typeof(space), ".")
     end
