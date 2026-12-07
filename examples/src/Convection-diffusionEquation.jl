@@ -1,4 +1,4 @@
-# # Convection-diffusion equation in 2D
+# # Convection-diffusion Equation
 
 # ## Setting up the problem
 
@@ -258,6 +258,8 @@ u_h.coefficients[interior_ids] = K \ (F - F_b * U_b)
 error = Analysis.L2_norm(u_analytical - u_h, dΩ)
 println("L2 norm of error for time-independent problem: $(error)")
 
+# 
+
 ## Helper function to easily evaluate our solution
 function evaluate_solution(u_h)
     geometry = Forms.get_geometry(u_h)
@@ -335,9 +337,11 @@ p2 = scatter!(
     markersize=5
 )
 
-Colorbar(fig[1, 3], p1, label=L"u, u_h")
+Colorbar(fig[1, 3], p1, label=L"u, u_h");
 
 fig = DisplayAs.Text(DisplayAs.PNG(fig)) #hide
+
+# 
 
 fig_err = Figure(size=(650, 500))
 
