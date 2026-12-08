@@ -65,6 +65,7 @@ end
 """
     evaluate(mapping::Mapping, x::Matrix{Float64})
 
+(typo: mappping -> mapping)
 Evaluates the mappping of the points `x` from the parametric space to physical space.
 
 # Arguments
@@ -88,6 +89,8 @@ function evaluate(mapping::Mapping, x::Matrix{T}) where {T}
     return eval
 end
 
+# nitpick: `x::Matrix{Float64}` (also in `hessian`) means that Float32 points cannot be
+# used :(
 function jacobian(
     mapping::Mapping{manifold_dim, image_dim, M, dM}, x::Matrix{Float64}
 ) where {manifold_dim, image_dim, M <: Function, dM <: Function}
@@ -129,6 +132,8 @@ struct MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map} <:
         PT,
         G <: NTuple{num_patches, AbstractGeometry{manifold_dim, image_dim_base, 1}},
         M <: NTuple{num_patches, AbstractMapping{manifold_dim, image_dim}},
+        # issue(non-blocking): this accepts any `AbstractTopology`, but the field is a
+        # `MeshTopology`, so other topologies fail with a somewhat opaque error on `new`
         T <: Topology.AbstractTopology{manifold_dim, num_patches, PT},
     }
         num_elements_per_patch = ntuple(num_patches) do geo_i
@@ -219,6 +224,7 @@ struct MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map} <:
     }
         num_elements_per_patch = get_num_elements_per_patch(geometry)
 
+        # typo: inherent -> inherit
         # Since this is a single-patch case, we can inherent the topology from the base.
         topology = get_topology(geometry)
         PT = typeof(Topology.get_topological_patch(topology))
@@ -229,6 +235,11 @@ struct MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map} <:
     end
 end
 
+# issue(blocking): when `G` is a tuple of geometries, `eltype(G)` returns the geometry type
+# itself (e.g. `CartesianGeometry{...}`), so `get_vertex_coordinates(geometry, 1)` throws
+# for the main multi-patch constructor. Something like
+# `G <: Tuple ? promote_type(map(eltype, fieldtypes(G))...) : eltype(G)` should work, but is
+# not ideal :/ What do you think?
 function Base.eltype(
     ::Type{MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map}}
 ) where {manifold_dim, image_dim, num_patches, PT, G, Map}
@@ -257,6 +268,8 @@ function get_base_geometry(
     return geometry.geometry[patch_id]
 end
 
+# nitpick: `get_mapping` dispatches on the concrete `Mapping`, while the constructors accept
+# any `AbstractMapping`.
 function get_mapping(
     geometry::MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map},
     patch_id::Int=1,
@@ -295,6 +308,10 @@ function get_base_patch_and_element_id(geometry::MappedGeometry, element_id::Int
     # element id to be able to evaluate the base geometry.
     return get_patch_and_local_element_id(geometry, element_id)
 end
+# issue(non-blocking, pre-existing): the `where` clause reuses the mapped `image_dim` for
+# the base geometry, so a multi-patch base with a different image dimension (e.g. 2D -> 3D)
+# falls back to the default method above. That one passes a local element id where the base
+# expects a global one. Maybe we should use a separate `image_dim_base`?
 function get_base_patch_and_element_id(
     geometry::MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map},
     element_id::Int,
@@ -315,6 +332,8 @@ function get_base_patch_and_element_id(
 end
 
 # Getters using topological information
+# issue(non-blocking): the docstring signature (`get_element_id`, `local_vertex_id`) doesn't
+# match the method below (`get_elements`).
 """
     get_element_id(geometry::MappedGeometry, patch_id, local_vertex_id)
 
@@ -329,6 +348,8 @@ function get_elements(
     rotation::Int=0,
     orientation::Int=1,
 ) where {manifold_dim, image_dim, num_patches, PT, G <: AbstractGeometry, Map}
+    # issue(blocking): `rotation` and `orientation` are never passed on to the base
+    # geometry, so this could lead to issues, right? Same in the method below.
     if get_num_patches(get_base_geometry(geometry)) > 1
         element_ids = get_elements(
             get_base_geometry(geometry), patch_id, local_object_id, geometric_dim
@@ -343,10 +364,13 @@ function get_elements(
         for i in 1:(patch_id - 1)
             offset += get_num_elements(geometry, i)
         end
+        # nitpick: `.+=` mutates the array returned by the base geometry in place; `.+` is
+        # safer.
         element_ids .+= offset
     end
     return element_ids
 end
+# nitpick: no line break :(
 function get_elements(
     geometry::MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map},
     patch_id::Int,

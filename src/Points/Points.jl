@@ -11,6 +11,8 @@ downstream modules, such as [Geometry](@ref DocGeometryModule), [FunctionSpaces]
 module Points
 
 using ..TensorProducts
+# question: `Topology` is only needed for `get_canonical_points`. Would that function fit
+# better in `Topology` or `Geometry`, to avoid the `Points -> Topology` dependency?
 using ..Topology
 
 ############################################################################################

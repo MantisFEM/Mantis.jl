@@ -65,6 +65,8 @@ const HEX_incidence_relations = (
             [5, 6, 7, 8],
         ],               # [3][1]: face to vertex
         [
+            # question: These numberings are not consistent with those of `QUAD`, right?
+            # Will this be a problem? For example, face 1 should be  `[7, 6, 11, 10]`, no?
             [11, 10, 7, 6],
             [12, 9, 8, 5],
             [11, 12, 3, 2],

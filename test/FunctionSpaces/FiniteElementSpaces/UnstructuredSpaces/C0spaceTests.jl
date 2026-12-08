@@ -1,4 +1,8 @@
 module C0SpaceTests
+# issue(blocking): missing tests for boundary dofs on a 3D multi-patch mesh (e.g. 2×2×1),
+# closed/periodic topologies (C0 ring, periodic GTB, single-patch `get_interface_dofs`), a
+# 3D edge shared by more than 2 patches, constructor errors (element-count mismatch, more
+# than one dof per vertex), and `FEGeometry(C0Space, coeffs)`.
 
 using Mantis
 using StaticArrays

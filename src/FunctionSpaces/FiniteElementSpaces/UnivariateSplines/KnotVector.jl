@@ -1,3 +1,4 @@
+# issue(blocking): missing `NT` in the docstring
 """
     KnotVector
 

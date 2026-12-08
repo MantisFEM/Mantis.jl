@@ -1,3 +1,5 @@
+# issue(non-blocking): the type parameters in the docstring header (`T`, `PG`) don't match
+# the 8 type parameters of the struct.
 """
     SkeletonGeometry{manifold_dim, image_dim, num_patches, T, PG} <:
            AbstractGeometry{manifold_dim, image_dim, num_patches}
@@ -19,6 +21,9 @@ of the skeleton.
         PG <: AbstractGeometry{parent_manifold_dim, image_dim, parent_num_patches},
     }`: General constructor.
 """
+# issue(non-blocking): there is no `Base.eltype` for `SkeletonGeometry`, so it falls back to
+# `Any` and the default `VT` of `get_vertex_coordinates`/`get_edge_coordinates` will fail
+# with `zero(::Any)`. Can we forward it to the parent geometry?
 struct SkeletonGeometry{
     manifold_dim,
     image_dim,
@@ -45,6 +50,13 @@ struct SkeletonGeometry{
         manifold_dim = parent_manifold_dim - 1
         topology = Topology.SkeletonTopology(Geometry.get_topology(parent_geometry))
         patch = Topology.get_topological_patch(topology)
+        # thought: `num_patches` is a runtime value used as a type parameter, so this
+        # constructor is not inferable, right? Also, `ntuple(num_patches)` in
+        # `get_num_elements_per_patch` does not unroll for larger meshes with high
+        # num_patches, and every mesh size triggers recompilation. Maybe use a function
+        # barrier, or drop `num_patches` as a type parameter for skeletons? This goes in the
+        # direction of what we discussed, I think. Is this the skeleton instability you
+        # mentioned?
         num_patches = Topology.get_num_patches(topology)
 
         return new{
@@ -62,6 +74,9 @@ struct SkeletonGeometry{
     end
 end
 
+# note: skeletons have no `get_element_lengths`, `get_element_measure` or
+# `get_element_vertices`, and only support `TensorProductPoints`. Callers that need a
+# measure will fail.
 function get_parent_geometry(geometry::SkeletonGeometry)
     return geometry.parent_geometry
 end
@@ -73,11 +88,21 @@ function get_parent_elements(
 ) where {patch_dim, image_dim, num_patches}
     # Get the parents of the patch, i.e., the patches in the parent geometry
     # where the current patch with patch_id lies
+    # suggestion(non-blocking): this is called on every `evaluate`/`jacobian`/`hessian`, and
+    # `get_patch_parents` recomputes the neighbours (allocating) every time. Since
+    # topologies are immutable, the parents could be precomputed in `SkeletonTopology`.
     patch_parents = Topology.get_patch_parents(get_topology(geometry), patch_id)
     num_parents = size(patch_parents, 2)
 
     parent_elements_ids = Vector{Int}(undef, num_parents)
 
+    # issue(blocking): in 3D, the parents of an interface disagree. Mapping a skeleton
+    # element through `get_elements(parent, ..., rotation, orientation)[local_element_id]`
+    # and `skeleton_element_to_parent_element_coords` gives different physical points per
+    # parent on every shared face, even for two translated Cartesian hexes (local elements 2
+    # and 3 come out swapped). 2D is fine. The (rotation, orientation) convention of
+    # `get_elements` (transpose + `rotl90`) and of the coordinate map don't seem to match
+    # the one defined in `Topology`.
     for k_parent in 1:num_parents
         parent_elements_ids[k_parent] = get_elements(
             get_parent_geometry(geometry),
@@ -108,6 +133,7 @@ function get_elements(
     rotation::Int=0,
     orientation::Int=1,
 )
+    # chore(blocking): remove this `@show` (and the one below).
     @show patch_id, local_object_id, geometric_dim, rotation, orientation
     position = Topology.id_to_position(
         Topology.get_topological_patch(get_topology(geometry)),
@@ -116,10 +142,17 @@ function get_elements(
     )
 
     # Compute the element_ids on this patch from the topological position.
+    # chore(blocking): remove this `@show`.
     @show position
     num_elements_per_patch = get_num_elements_per_patch(geometry)
     if length(position) == 1
         # 1D
+        # issue(blocking): this ignores `patch_id`:
+        # `sum(Base.front(num_elements_per_patch))` is always the sum over all but the last
+        # patch, and there is no `+ 1`. For a 2×2 single-patch parent, every skeleton patch
+        # returns `[6, 7]`. Should be something like
+        # `offset = sum(num_elements_per_patch[1:(patch_id - 1)]; init=0)` and
+        # `offset .+ (1:n)`.
         starting_element_id = sum(Base.front(num_elements_per_patch))
         if position[1] == -1
             element_ids = [starting_element_id]
@@ -131,6 +164,10 @@ function get_elements(
             )
         end
     end
+    # issue(blocking): when `length(position) != 1` (i.e. the skeleton of a 3D parent),
+    # `element_ids` is never assigned, so the code below throws an `UndefVarError`. This
+    # breaks `get_vertex_coordinates` and plotting of 2D skeletons.
+    # chore: remove the commented-out code below.
     # num_elements_per_dim = get_factor_num_elements(geometry, patch_id)
     # mask = ntuple(get_manifold_dim(geometry)) do i
     #     if position[i] == 0
@@ -241,6 +278,9 @@ function get_parent_element_and_points(
     # of the skeleton element, we simply choose the first one. Additionally we also collect
     # the rotation information that allow us to know how we should translate evaluation of
     # the skeleton element (the current element) into evaluation of the parent.
+    # question: since the first parent is always picked, the orientation of a skeleton
+    # element (and thus of any normal computed from its Jacobian) depends on the parent
+    # ordering. Is it guaranteed that boundary normals point outward?
     parent_elements_ids, patch_parents = get_parent_elements(geometry, element_id)
 
     # The local objects of the skeleton are numbered by the patch of the parent topology, so
@@ -292,6 +332,8 @@ function skeleton_to_parent_jacobian(
         return collect(xi_corners[1 + 2 ^ (j - 1)]) .- origin
     end
 
+    # suggestion(non-blocking): `collect` + splatting `Iterators.flatten(columns)...` is not
+    # inferable and allocates. Building the `SMatrix` with `ntuple` would avoid both.
     return SMatrix{manifold_dim + 1, manifold_dim, Float64}(Iterators.flatten(columns)...)
 end
 
@@ -382,6 +424,11 @@ function skeleton_element_to_parent_element_coords(
     # into account) will be evaluated as (σ, 1) in the parent element.
     position = Topology.id_to_position(parent_patch, manifold_dim, local_geometric_object)
 
+    # issue(non-blocking): `Vector{eltype(σ)}` + splatting it into `TensorProductPoints`
+    # (below) is not type stable. It also fails for other containers (e.g. `StepRangeLen`,
+    # or a `Vector{Float32}` combined with the Float64 constant), since
+    # `single_coordinate_of_type` only has two methods. An `ntuple(..., Val(manifold_dim +
+    # 1))` would fix both. Same for the face method below.
     constituent_points = Vector{eltype(σ)}(undef, manifold_dim + 1)
 
     skeleton_position_id = 1
@@ -427,6 +474,8 @@ function skeleton_element_to_parent_element_coords(
     end
 
     # Step 2: Apply rotation
+    # issue(blocking): in the `rotation == 1` and `rotation == 3` branches, aren't the
+    # iteration_order_rotation swaps discarded? Does this need a fix?
     σ_τ = if rotation == 0
         σ_τ
         # No iteration order swap needed
@@ -442,6 +491,7 @@ function skeleton_element_to_parent_element_coords(
         iteration_order_rotation[1], iteration_order_rotation[2] = iteration_order_rotation[2],
         iteration_order_rotation[1]
     else
+        # typo: should interpolate `$rotation`, not `$orientation`.
         throw(ArgumentError("rotation must be 0, 1, 2, or 3, got $orientation"))
     end
 
@@ -453,6 +503,7 @@ function skeleton_element_to_parent_element_coords(
     # into account) will be evaluated as (σ, 1, τ) in the parent element.
     position = Topology.id_to_position(parent_patch, manifold_dim, local_geometric_object)
 
+    # issue(non-blocking): same type instability as in the edge method above.
     constituent_points = Vector{eltype(σ_τ)}(undef, manifold_dim + 1)
 
     # allocate the memory to store the final iteration order

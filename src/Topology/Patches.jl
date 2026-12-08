@@ -26,6 +26,7 @@ Edge 1 is the element itself, oriented 1 → 2.
 const LINE = Line()
 
 struct Quad <: AbstractTensorProductPatch{2, 4} end
+# nitpick: the signature line of this docstring (and of the `HEX` one) has a 5-space indent.
 """
      QUAD = Quad(), Quad <: AbstractTensorProductPatch{2, 4}
 
@@ -70,10 +71,12 @@ struct Hex <: AbstractTensorProductPatch{3, 8} end
 """
      HEX = Hex(), Hex <: AbstractTensorProductPatch{3, 8}
 
+(typo: hexagonal -> hexahedral)
 Topological cube (hexagonal) patch. Can be used to indicate the patch type in a given
 [`MeshTopology`](@ref).
 
 # Orientation and local numbering
+(praise: The diagrams look super cool :) )
 
 Vertices:
 
@@ -143,6 +146,7 @@ const HEX = Hex()
 """
     get_meshcore_patch(patch::AbstractTensorProductPatch)
 
+(typo: is build -> is built)
 Return the underlying MeshCore patch/element type on which `patch` is build.
 """
 get_meshcore_patch(patch::AbstractTensorProductPatch) =
@@ -194,6 +198,7 @@ Provide the number of local geometric objects in each dimension:
 - (vertices, edges, surfaces) in 2D,
 - (vertices, edges, surfaces, volumes) in 3D.
 
+(typo: "with at that index" -> "at that index")
 If `geometric_dim_id` is specified, return only the number of objects with at that index.
 Note that `geometric_dim_id` is the index associated to the geometric dimension, so
 geometric dimension `n` has index (`n` + 1).
@@ -269,6 +274,8 @@ julia> Topology.id_to_position(Topology.HEX, 3, 1) # Volume, i.e. the element it
 function id_to_position(
     patch::AbstractTensorProductPatch, object_dim::Int, object_local_id::Int
 )
+    # nitpick: negative ids are rejected here, but accepted (via `abs`) in
+    # `id_to_dof_division`.
     if object_local_id <= 0
         return throw(
             ArgumentError(
@@ -279,6 +286,9 @@ function id_to_position(
         )
     end
 
+    # suggestion: these lookups (also `position_to_id` and `id_to_dof_division`) hash into a
+    # `Dict` on every call, and `id_to_dof_division` is called in `get_dofs`. Constant tuple
+    # tables indexed by `[object_dim + 1][id]` would avoid that.
     return _get_id_to_position_map(patch)[(object_dim, object_local_id)]
 end
 
@@ -293,6 +303,7 @@ _get_id_to_position_map(::Hex) = HEX_map_id_to_position
         patch::AbstractTensorProductPatch{manifold_dim}, position::NTuple{manifold_dim, Int}
     ) where {manifold_dim}
 
+(typo: double space below)
 Return the local id  of a geometric object identified by its reference-element `position`.
 
 # Examples
@@ -362,6 +373,7 @@ _get_position_to_id_map(::Hex) = HEX_map_position_to_id
     )
 
 Return the dof division which lies on the topological object of dimension `object_dim` and
+(typo: `object_local_dim` -> `object_local_id`)
 has local id `object_local_dim`.
 """
 function id_to_dof_division(

@@ -4068,6 +4068,9 @@ end
             [(1, 4), (1, 5), (1, 8), (1, 13), (0, 2), (0, 3), (0, 6), (0, 7)]
     end
 
+    # issue(blocking): this 3D case does not check `get_interfaces_on_boundary`, which would
+    # have caught the missing face-centre vertices (see `Topology.jl`). Also missing: a
+    # periodic single-patch topology `((1, 1),)` and an empty mesh.
     @testset "structured grid: 2 × 2 × 2" begin
         topology = Topology.MeshTopology(hex_grid(2, 2, 2), Topology.HEX, Val(8))
 

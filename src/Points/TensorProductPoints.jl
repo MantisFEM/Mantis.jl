@@ -193,6 +193,7 @@ function Base.getindex(
     return ntuple(dim -> input_points[dim][i[dim]], manifold_dim)
 end
 
+# issue(non-blocking): missing docstring.
 function get_canonical_points(
     topology::Topology.AbstractTopology{manifold_dim},
     local_object_id::Int,
@@ -200,6 +201,7 @@ function get_canonical_points(
     points_per_dim::Int=5,
     ::Type{T}=Float64,
 ) where {manifold_dim, T}
+    # chore: remove the commented-out debug code (also below).
     # global_object_id = Topology.get_global_id(
     #     topology, patch_id, local_object_id, geometric_dim
     # )
@@ -223,6 +225,9 @@ function get_canonical_points(
     patch = Topology.get_topological_patch(topology)
     position = Topology.id_to_position(patch, geometric_dim, local_object_id)
     # @show position
+    # nitpick: `ntuple(Topology.get_manifold_dim(topology))` relies on constant propagation;
+    # `ntuple(..., Val(manifold_dim))` is safer, since `manifold_dim` is already a type
+    # parameter.
     return TensorProductPoints(
         ntuple(Topology.get_manifold_dim(topology)) do i
             if position[i] == 1

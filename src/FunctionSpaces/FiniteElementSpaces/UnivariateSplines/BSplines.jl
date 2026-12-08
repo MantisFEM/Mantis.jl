@@ -1,3 +1,4 @@
+# issue(blocking): docstring out of date
 """
     BSplineSpace{F, G, GP, TM, TE, TI, D} <: AbstractFESpace{1, 1, 1}
 

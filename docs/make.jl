@@ -16,6 +16,7 @@ for example in readdir(examples_dir)
         path_to_example = joinpath(examples_dir, example)
 
         # Remove the file extension from the name.
+        # suggestion: removing the extension is best done as `splitext(example)[1]`
         push!(example_names, example[1:(end - 3)])
 
         # Literate.notebook(path_to_example, joinpath(mantis_dir, "examples", "notebooks"))
@@ -52,6 +53,7 @@ Design = [
             "Points.md",
             "Quadrature.md",
             "TensorProducts.md",
+            # (nitpick: not in alphabetical order)
             "Topology.md",
             "TimeIntegrators.md",
         ],
@@ -113,6 +115,7 @@ makedocs(;
         Mantis.Points,
         Mantis.Quadrature,
         Mantis.TensorProducts,
+        # (nitpick: not in alphabetical order)
         Mantis.Topology,
         Mantis.TimeIntegrators,
     ],

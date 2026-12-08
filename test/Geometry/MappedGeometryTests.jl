@@ -1,4 +1,6 @@
 module MappedGeometryTests
+# suggestion: add tests for `eltype`/`get_vertex_coordinates` with a tuple of base
+# geometries, and for a multi-patch base with a different image dimension.
 
 using Mantis
 

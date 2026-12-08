@@ -113,6 +113,7 @@ wedge_12_01_BL_3D = Forms.Wedge(one_form_field_BBB_3D, two_form_space_LEE_3D)
 wedge_12_01_BB_3D = Forms.Wedge(one_form_field_BBB_3D, two_form_space_BBB_3D_2)
 wedge_21_00_BB_3D = Forms.Wedge(two_form_field_BBB_3D_2, one_form_field_BBB_3D)
 
+# chore: remove these (with a note on the dimension limit) or restore them.
 # # 4D
 # @test_opt Forms.Wedge(zero_form_space_BBBB_4D, zero_form_space_BBBB_4D)
 # @test_opt Forms.Wedge(Forms.d(zero_form_space_BBBB_4D), Forms.d(zero_form_space_BBBB_4D))

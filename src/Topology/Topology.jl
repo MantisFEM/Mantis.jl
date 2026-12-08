@@ -5,8 +5,10 @@ Provides connectivity information and mesh numbering supporting unstructured pat
 
 The `Topology` module relies on `MeshCore` to create the numbering and the incidence
 relations between geometric objects (vertices, edges, faces, volumes). The `Topology`
+(typo: acces -> access)
 module uses this information to compute neighbour information and to provide easy acces to
 this information.
+suggestion: information is repeated a lot, can we rephrase it?
 
 `Mantis` has 2 layers of mesh information:
 - The unstructured patch layer.
@@ -38,6 +40,8 @@ VERSION >= v"1.11.0-DEV.469" &&
     eval(Meta.parse("public AbstractPatch, AbstractTensorProductPatch, AbstractTopology"))
 
 # Type parameter methods
+# issue(non-blocking): `get_manifold_dim` is also exported by Forms, so it can lead to
+# ambiguities. I think this can be fixed with `public`, but we don't have that yet in lts.
 export get_manifold_dim, get_patch_type
 # Patches
 export HEX, LINE, QUAD
@@ -65,6 +69,7 @@ Tensorial patch types that can be used to construct an [`AbstractTopology`](@ref
 it represents line, square, and cuboidal patches.
 
 Due to the tensorial nature of these patches, they also support a position based id next to
+(typo: integer)
 the interger ids. These two id types can always be converted. See [`id_to_position`](@ref)
 and [`position_to_id`](@ref) for the details.
 
@@ -135,6 +140,8 @@ get_topological_patch(topology::AbstractTopology) = topology.topological_patch
 ############################################################################################
 #                                         Indexing                                         #
 ############################################################################################
+# nitpick: `lastindex` is defined but `firstindex` is not, so `topology[begin, 1]` throws a
+# `MethodError`.
 function Base.lastindex(::AbstractTopology{manifold_dim}, d::Int=1) where {manifold_dim}
     return manifold_dim + 1
 end
@@ -146,6 +153,7 @@ end
     get_local_size(topology::AbstractTopology)
     get_local_size(topology::AbstractTopology, geometric_dim_id::Int)
 
+(question: Why don't these methods just use `geometric_dim` as argument? instead of using `geometric_dim = geometric_dim_id - 1`)
 Return the number of local geometric objects of a patch, which is the same for all patches.
 If a `geometric_dim_id` is given, return only the number of objects of dimension
 `geometric_dim_id - 1` (e.g. `geometric_dim_id = 1` corresponds to vertices, which have
@@ -202,6 +210,10 @@ See [`get_boundaries_and_interfaces`](@ref) for the classification into boundari
 interfaces.
 """
 function get_interfaces_on_boundary(topology::AbstractTopology)
+    # issue(blocking): in 3D this misses vertices. A vertex in the middle of a boundary face
+    # only has interface edges (each is shared by two hexes), so it is never found.
+    # Checking against the boundary facets (`topology[dim + 1, manifold_dim]`) instead of
+    # the objects one dimension up should fix it. Can you confirm this?
     boundaries, interfaces = get_boundaries_and_interfaces(topology)
     # The lookup below is done once per containing object, so use a set rather than the
     # vector returned above.
@@ -235,8 +247,11 @@ end
         local_dim::Int,
     )
 
+(suggestion: I think the docstring would read better if all the parentheses were just left to
+the example below.)
 Return the global id of the given `local_id` of dimension `local_dim` of patch `patch_id`
 (e.g, the 3rd (`local_id`=3) vertex (`local_dim`=0) of patch 4 (`patch_id`=4)). Instead of
+(typo: specicfy -> specify, and `(e.g. (e.g,` is duplicated)
 the `patch_id`, one can also specicfy the objects of other dimensions (e.g. (e.g, the 3rd
 (`local_id`=3) vertex (`local_dim`=0) of edge (`container_dim`=1) 5 (`container_id`=5)).
 
@@ -260,6 +275,8 @@ function get_global_id(
     local_id::Int,
     local_dim::Int,
 )
+    # question(non-blocking): only `container_dim == local_dim` is rejected. Should this
+    # require `local_dim < container_dim`?
     if container_dim == local_dim
         return throw(ArgumentError("Container_dim and local_dim cannot be the same."))
     end
@@ -312,7 +329,11 @@ Topology.get_local_id(topology, 3, 7, 1)
 ```
 """
 function get_local_id(topology::AbstractTopology, patch_id, global_object_id, object_dim)
+    # nitpick: the docstring declares `::Int` arguments, but the method is untyped (same for the
+    # 4-argument `get_global_id`).
     manifold_dim = get_manifold_dim(topology)
+    # issue(non-blocking): `object_dim > manifold_dim` (or a negative one) throws a
+    # `BoundsError` below, instead of the `ArgumentError` mentioned in the docstring.
     if object_dim == manifold_dim
         throw(
             ArgumentError(
@@ -326,6 +347,10 @@ function get_local_id(topology::AbstractTopology, patch_id, global_object_id, ob
     end
     incidence_relation = topology[manifold_dim + 1, object_dim + 1][patch_id]
     # First get the local id while ignoring the sign.
+    # issue(non-blocking): `findfirst` only returns the first match. For a patch that
+    # contains the same object twice (a periodic single patch such as `((1, 1),)`, which
+    # `GTBSplineSpace` builds for 1 patch), the second occurrence is never found. This
+    # affects `compute_neighbours` and `C0Space`.
     local_object_id = findfirst(
         object_id -> abs(object_id) == abs(global_object_id), incidence_relation
     )
@@ -365,6 +390,8 @@ end
 
 # Reference/neighbour vertex sequences are unused for vertices; this avoids allocating an
 # empty vector on every such query.
+# nitpick: this is mutable shared state. An accidental `push!` would mess this up for every
+# other caller. Same for the patch tables and `SINGLE_PATCH_TOPOLOGY_*`.
 const NO_VERTICES = Int[]
 
 """
@@ -406,6 +433,8 @@ function _object_vertices_in_patch(
 ) where {manifold_dim}
     local_vertex_ids = get_topological_patch(topology)[object_dim + 1, 1][object_local_id]
     patch_vertex_ids = topology[manifold_dim + 1, 1][patch_id]
+    # suggestion: `view(patch_vertex_ids, local_vertex_ids)` would avoid allocating here
+    # (`_cyclic_position` already accepts an `AbstractVector`).
     return patch_vertex_ids[local_vertex_ids]
 end
 
@@ -499,6 +528,7 @@ end
         include_local_patch::Bool=false,
     )
 
+(question: what is `N`, num_patches?)
 Return a `4 × N` matrix describing the patches that share the geometric object of dimension
 `object_dim` with local index `object_local_id` of patch `patch_id`.
 
@@ -535,6 +565,10 @@ function compute_neighbours(
     object_id = abs(get_global_id(topology, patch_id, object_local_id, object_dim))
     neighbour_patch_ids = topology[object_dim + 1, manifold_dim + 1][object_id]
 
+    # issue(non-blocking): this comment says periodic single patches are handled, but for
+    # `MeshTopology(((1, 1),), LINE)` the self-neighbour is dropped when
+    # `include_local_patch=false` (the result is `4×0`). With `include_local_patch=true`,
+    # both columns get local id 1 (see `get_local_id`).
     # Counting (rather than subtracting one) also covers patches that touch the same object
     # more than once, as happens in periodic meshes with a single patch.
     num_neighbours = if include_local_patch

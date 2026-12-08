@@ -53,6 +53,8 @@ struct GTBSplineSpace{num_patches, T, G, GP, TE, TI} <: AbstractFESpace{1, 1, nu
         patch_geometries = map(get_geometry, patch_spaces)
         # The patches form a periodic chain: patch i meets patch i + 1, and the last meets
         # the first. An interface is opened up by a regularity of -1, not by the topology.
+        # question: for num_patches = 1, won't this create a self-looping single patch? Can
+        # we handle this?
         topology = Topology.MeshTopology(
             Tuple((i, mod1(i + 1, num_patches)) for i in 1:num_patches), Topology.LINE
         )

@@ -1,4 +1,10 @@
 module PatchesTestModule
+# suggestion: these tests copy the data tables, so they cannot catch errors in them (e.g.
+# the HEX face-to-edge order). Structural checks would be stronger:
+# `id_to_position`/`position_to_id` invert each other; the dof division equals
+# `LinearIndices((3, ...))[pos .+ 2]`; each object's position is the mean of its vertices'
+# positions; `[i][k]` and `[k][i]` are transposes; and the tables agree with MeshCore's
+# `Q4`/`H8`.
 
 using Test
 using Mantis
@@ -55,6 +61,7 @@ end
         (0, 3) => (1, 1),
         (0, 4) => (-1, 1),
         (1, 1) => (-1, 0),
+        # nitpick: `(1, 2)` is missing.
         (1, 3) => (0, -1),
         (1, 4) => (0, 1),
         (2, 1) => (0, 0),

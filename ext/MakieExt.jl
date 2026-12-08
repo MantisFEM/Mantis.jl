@@ -35,6 +35,9 @@ function Mantis.Plot.plot_solution(
     return fig
 end
 
+# question: the way this is writen, won't 1-forms in 2D also dispatch here? the method only
+# uses the first component in `function_values`, so it might be a silent problem.
+# same for the method below, which also only dispatches on `manifold_dim=3`.
 function Mantis.Plot.plot_solution(
     field::Forms.AbstractFormField{2},
     plot_points_per_element=25;
@@ -55,12 +58,16 @@ function Mantis.Plot.plot_solution(
     end
 
     num_elements = Geometry.get_num_elements(geometry)
+    # question: shouldnt this use `image_dim`?
     xi = Points.TensorProductPoints(
         ntuple(2) do i
             return LinRange(0.0, 1.0, plot_points_per_element)
         end,
     )
 
+    # question: throughout this file, we are plotting things per element. In terms of
+    # performance, won't it be better to collect everything before hand and have fewer calls
+    # to Makie (like `surface!`, `text!`, etc...)?
     for element_id in 1:num_elements
         position_coordinates = Geometry.evaluate(Forms.get_geometry(field), element_id, xi)
 
@@ -130,6 +137,7 @@ function Mantis.Plot.plot_solution(
             position_coordinates[:, 3],
             (plot_points_per_element, plot_points_per_element, plot_points_per_element),
         )
+        # suggestion: remove the unnused `points`
         points = TPoint.(x, y, z)
 
         function_values = Forms.evaluate(field, element_id, xi)[1]
@@ -137,6 +145,8 @@ function Mantis.Plot.plot_solution(
             function_values[1],
             (plot_points_per_element, plot_points_per_element, plot_points_per_element),
         )
+        # question: have you tested this on curved geometries? not sure if the axis-aligned
+        # boxes plot nicely
         volume!(
             ax,
             x[1, 1, 1] .. x[end, end, end],
@@ -162,6 +172,7 @@ function Mantis.Plot.plot_topology(
     edge_color=:black,
     vertex_color=:orange,
     draw_elements=false,
+    # issue(non-blocking): missing num_plot_points_per_element like the other dimensions
 ) where {manifold_dim}
     fig = Figure()
     ax = Axis(fig[1, 1]; xlabel="x", ylabel="y")
@@ -277,6 +288,7 @@ function _plot_topology!(
     fig,
     ax,
     geometry,
+    # suggestion: remove unnused argument
     vertex_alignment,
     edge_alignment;
     vertex_color=:orange,
@@ -329,6 +341,7 @@ function _plot_topology!(
 
             # Compute the edge as a curve
             elements_on_edge = Geometry.get_elements(geometry, patch_id, local_edge_id, 1)
+            # chore(blocking): remove this show
             @show elements_on_edge
             xi_elements = Points.get_canonical_points(
                 topology, local_edge_id, 1, plot_points_per_element, eltype(TPoint)
@@ -507,6 +520,8 @@ end
 function Mantis.Plot.plot_basis(
     space::FunctionSpaces.AbstractFESpace{1, 1};
     ids=1:FunctionSpaces.get_num_basis(space),
+    # note: this will affect some of the plots we have in the docs, so we should make sure
+    # they look good.
     draw_patch_wireframe=true,
     draw_elements=true,
     plot_points_per_element=75,
@@ -614,6 +629,9 @@ function _plot_basis!(
     end
 
     if !(typeof(colormap) <: Vector)
+        # suggestion: would it be better to use a discrete colormap with fewer colors? I
+        # think this sort of gradient makes basis functions with close indices very hard to
+        # distinguish
         colors = Makie.to_colormap(colormap)
     else
         colors = colormap
@@ -657,6 +675,8 @@ function _plot_basis!(
         element_ids = FunctionSpaces.get_support(space, basis_id)
 
         for element_id in element_ids
+            # issue(non-blocking): this evaluates the geometry per-basis, per-element, but
+            # depends only on the element (which is the inner loop)
             position_coordinates = Geometry.evaluate(geometry, element_id, xi)
 
             x = reshape(position_coordinates[:, 1], point_shape)
@@ -782,6 +802,7 @@ function _draw_patch_wireframe!(ax, geometry, plot_points_per_element, TPoint)
             # Edges and patches are equal, so are their ids.
             patch_ids = edge_id:edge_id
         else
+            # question: will this not fail for a line in 3d SkeletonGeometry{1, 3}?
             patch_ids = topology[2, Geometry.get_manifold_dim(geometry) + 1][edge_id]
         end
         for patch_id in patch_ids

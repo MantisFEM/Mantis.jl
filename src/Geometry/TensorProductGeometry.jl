@@ -26,6 +26,7 @@ as the number of elements; the ids then refer to element ids. See [`TensorProduc
 # Type parameters
 - `manifold_dim`, `image_dim`, `num_patches`: See [`AbstractGeometry`](@ref) for the
     details.
+(issue: `num_geometries` is missing.)
 - `PT`: Patch type, see [`Topology.AbstractPatch`](@ref) for the details.
 - `TP`: Tuple of factor geometries.
 """
@@ -149,6 +150,8 @@ function get_elements(
 
     # Drop the dimensions the object is fixed along, so that the result is an array of
     # dimension geometric_dim. These dimensions are indicated by the zeros in the position.
+    # issue(non-blocking): same as `CartesianGeometry.get_elements`: the runtime `dims` in
+    # `dropdims` and the `transpose`/`rotl90` make this infer as `Any`.
     dims_to_drop = Tuple(findall(!iszero, position))
     element_ids = dropdims(element_ids .+ offset; dims=dims_to_drop)
 
@@ -246,6 +249,13 @@ end
 Return a `CartesianIndices` iterator over the number of elements in `geometry`.
 """
 function get_cart_num_elements(geometry::TensorProductGeometry)
+    # issue(blocking): `get_cart_num_elements`/`get_lin_num_elements` use the global
+    # `TensorProducts` numbering, while `get_factor_element_ids` (below) now numbers the
+    # elements patch by patch. With a multi-patch factor these disagree, e.g. for a 2-patch
+    # line x a 3-element line, element 3 maps to factor ids `(1, 2)` in one numbering and to
+    # `(3, 1)` in the other. `TensorProductSpace.get_support` and the two-scale relations
+    # use these, while evaluation uses `get_factor_element_ids`, so supports may be wrong.
+    # Which one should be used now?
     return TensorProducts.get_cart_ids(get_tensor_product(geometry))
 end
 
@@ -267,6 +277,8 @@ end
 TensorProducts.get_factors(geometry::TensorProductGeometry) =
     get_factor_geometries(geometry)
 
+# issue(non-blocking): `get_factor_element_ids` now returns `(ids, patch_id)`, so this no
+# longer satisfies what `TensorProducts.get_factor_ids` expects (just the ids).
 function TensorProducts.get_factor_ids(geometry::TensorProductGeometry, element_id::Int)
     # first to remove patch id
     return first(get_factor_element_ids(geometry, element_id))
@@ -489,10 +501,16 @@ function evaluate(
     factor_evaluations = get_factor_evaluations(geometry, element_id, xi)
     factor_eval_points = get_factor_evaluation_points(geometry, xi)
     num_points = Points.get_num_points(xi)
+    # nitpick: hard-coded `Float64` (also in the methods below).
     eval = zeros(num_points, image_dim)
     factor_image_indices = get_factor_image_indices(geometry)
     factor_num_points = map(Points.get_num_points, factor_eval_points)
     cart_num_points = CartesianIndices(factor_num_points)
+    # issue(blocking): this loops over `CartesianIndices` in the default order and ignores
+    # the `iteration_order` of `xi`, which `CartesianGeometry` does respect.
+    # `SkeletonGeometry` relies on `iteration_order` for 3D faces with orientation -1 or
+    # rotation 1/3, so skeletons of 3D tensor-product parents return points in the wrong
+    # order. Same for `jacobian` and `hessian` below.
     for geo_id in 1:num_geometries
         factor_image_range =
             factor_image_indices[geo_id][1]:factor_image_indices[geo_id][end]
@@ -529,6 +547,10 @@ end
 # Block-diagonal concatenation of statically sized matrices. Note that `hcat` and `vcat` are
 # used instead of hvcat since the latter is not specialised for StaticArrays.
 _blockdiag(a::SMatrix) = a
+# issue(non-blocking): this requires all factor Jacobians to have the same eltype, so
+# `jacobian` of a tensor product of an `Int` and a `Float64` `CartesianGeometry` throws a
+# `MethodError`. Promoting first would fix it. The tests use such mixed factors, but only
+# check the vertex coordinates.
 function _blockdiag(a::SMatrix{ra, ca, T}, b::SMatrix{rb, cb, T}) where {ra, ca, rb, cb, T}
     return hcat(vcat(a, zeros(SMatrix{rb, ca, T})), vcat(zeros(SMatrix{ra, cb, T}), b))
 end
@@ -574,6 +596,10 @@ function jacobian(
     J = Vector{SMatrix{image_dim, manifold_dim, Float64, image_dim * manifold_dim}}(
         undef, num_eval_points
     )
+    # issue(blocking, pre-existing): `ntuple(i -> i, ...)` indexes factor `j` at point
+    # `j`, so every point gets the same Jacobian. Should be `map(J -> J[point],
+    # factor_jacobians)`. The reference data in `TensorProductGeometryTests.jl` stored this
+    # bug, so we should update it.
     for point in eachindex(J)
         J[point] = _blockdiag(
             map(getindex, factor_jacobians, ntuple(i -> i, Val(num_geometries)))...
@@ -607,6 +633,8 @@ function hessian(
 
     num_eval_points = Points.get_num_points(xi)
 
+    # issue(non-blocking, pre-existing): same as `jacobian` above: every point gets the
+    # same Hessian.
     return [
         _hessian_per_point(
             map(getindex, factor_hessians, ntuple(i -> i, Val(num_geometries)))

@@ -298,10 +298,13 @@ function get_dofs(
     return get_dof_partition(space)[patch_id][dof_division]
 end
 
+# nitpick: these methods have no line breaks between them, or docstrings 
 function get_interior_dofs(space::AbstractFESpace, patch_id::Int)
     return get_dofs(space, patch_id, get_manifold_dim(space), 1)
 end
 function get_interior_dofs(space::AbstractFESpace)
+    # issue(blocking): this will throw an error if the collection is empty. The fix is easy,
+    # we just need to add `init=Int[]` to mapreduce
     return mapreduce(i -> get_interior_dofs(space, i), vcat, 1:get_num_patches(space))
 end
 function get_interface_dofs(space::AbstractFESpace)
@@ -316,6 +319,9 @@ function get_interface_dofs(space::AbstractFESpace)
         push!(local_ids, (patch_id, dim, local_interface_id))
     end
 
+    # suggestion(non-blocking): for a space like `DirectSumSpace`, where the dof_partition
+    # is computed on the fly, this will recompute it for every local_ids combination. Might
+    # be best to reuse the dof partition.
     return mapreduce(i -> get_dofs(space, i[1], i[2], i[3]), vcat, local_ids)
 end
 function get_boundary_dofs(space::AbstractFESpace, include_boundary_interfaces=true)
@@ -391,6 +397,7 @@ end
 """
     get_topology(space::AbstractFESpace)
 
+type: is build -> is built. (elsewhere in the document)
 Get the topology of the geometry on which the given `space` is build.
 """
 function get_topology(space::AbstractFESpace)

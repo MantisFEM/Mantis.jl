@@ -1,4 +1,6 @@
 module GeometryErrorsTests
+# nitpick: there are no error tests for the new interface functions (e.g. `get_topology`,
+# `get_elements`).
 
 # These tests are designed to test the error behaviour when creating a new AbstractGeometry
 # subtype but without correctly defining all methods.

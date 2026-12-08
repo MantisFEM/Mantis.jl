@@ -13,6 +13,7 @@ using ..Points
 using ..Geometry
 using ..FunctionSpaces
 using ..Forms
+# nitpick: `Topology` doesn't seem to be used in this module.
 using ..Topology
 
 # core functionality

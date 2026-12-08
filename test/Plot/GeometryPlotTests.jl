@@ -1,4 +1,7 @@
 module GeometryPlotTests
+# issue(non-blocking): the Makie extension has no tests. A CairoMakie smoke test (build the
+# figure and `save` it to a temp file) for 1D, 2D, 3D, a surface in 3D and a skeleton would
+# have caught the bugs in `MakieExt.jl`.
 
 using Mantis
 

@@ -11,6 +11,7 @@ Geometry represented using an [`AbstractFESpace`](@ref).
 !!! note "FEGeometry is defined in FunctionSpaces."
     The FEGeometry struct is defined inside the FunctionSpaces module. So, when creating an
     FEGeometry, you should use FunctionSpaces.FEGeometry. Alternatively, if you are
+    # issue(non-blocking): this is not true
     `using Mantis`, you can call FEGeometry directly (it is exported).
 """
 struct FEGeometry{manifold_dim, image_dim, num_patches, PT, F, V} <:
@@ -28,12 +29,18 @@ struct FEGeometry{manifold_dim, image_dim, num_patches, PT, F, V} <:
         num_patches,
         F <: AbstractFESpace{manifold_dim, 1, num_patches},
         T <: Topology.AbstractTopology{manifold_dim, num_patches},
+        # issue(non-blocking): This will go wrong with integer coefficients (when they are
+        # combined the with Float64 values in evaluate)
         V <: Real,
     }
+        # praise: great comment!
         # We get the type of the patch here, rather than introducing PT in the where
         # statement. This avoids an erroneous warning about declaring but not using the type
         # parameter PT. This is a known Julia bug:
         # https://github.com/JuliaLang/julia/issues/49275.
+        
+        # suggestion: we should check that the number of rows in coefficients matches
+        # num_basis of space
         PT = typeof(Topology.get_topological_patch(topology))
         return new{manifold_dim, size(coefficients, 2), num_patches, PT, F, V}(
             topology, space, coefficients
@@ -70,6 +77,8 @@ function Geometry.get_elements(
     rotation::Int=0,
     orientation::Int=1,
 )
+    # question: are all geometries meant to provide this method? I think
+    # `UnstructuredGeometry` does not
     return Geometry.get_elements(
         get_geometry(get_space(geometry)),
         patch_id,
@@ -99,6 +108,11 @@ function Geometry.evaluate(
 ) where {manifold_dim}
     space = get_space(geometry)
     coefficients = get_coefficients(geometry)
+
+    # suggestion(non-blocking): In this method and the two below, we end up evaluating the
+    # basis multiple times, with different coefficients.
+    # In this case, I think it would be better performance wise to just evaluate once
+    # without cofficients and then explicitly write the linear combination.
 
     return mapreduce(
         c -> evaluate(space, element_id, xi, 0, c)[1][1][1], hcat, eachcol(coefficients)

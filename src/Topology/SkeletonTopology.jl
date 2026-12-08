@@ -34,6 +34,8 @@ struct SkeletonTopology{
     topological_patch::PT
     parent_topology::MeshTopology{manifold_dim_parent, num_patches_parent, PPT}
 
+    # question: only `MeshTopology` parents are accepted, so there is no skeleton of a
+    # skeleton (e.g. the edge graph of a hex mesh). Is that intended?
     function SkeletonTopology(
         parent_topology::MT
     ) where {
@@ -57,6 +59,8 @@ struct SkeletonTopology{
 
         topological_patch = get_skeleton_patch(get_topological_patch(parent_topology))
         manifold_dim = manifold_dim_parent - 1
+        # nitpick: `num_patches` is a runtime value used as a type parameter, so this
+        # constructor is not inferable (and this propagates to `SkeletonGeometry`).
         num_patches = size(parent_topology, manifold_dim + 1)
 
         return new{
@@ -88,6 +92,7 @@ end
 function Base.hash(topology::SkeletonTopology, h::UInt)
     return hash(get_parent_topology(topology), hash(SkeletonTopology, h))
 end
+#(suggestion: line break here)
 function Base.:(==)(a::SkeletonTopology, b::SkeletonTopology)
     return get_parent_topology(a) == get_parent_topology(b)
 end
@@ -95,6 +100,8 @@ end
 ############################################################################################
 #                                         Indexing                                         #
 ############################################################################################
+# nitpick: `IndexStyle` has no meaning here (see `MeshTopology`). Did you need this for some
+# reason?
 Base.IndexStyle(::Type{<:SkeletonTopology}) = IndexLinear()
 
 function Base.getindex(
@@ -116,12 +123,15 @@ function Base.size(topology::SkeletonTopology{manifold_dim}) where {manifold_dim
     # Note that indexing up to and including manifold_dim + 1 uses the manifold dim of the
     # skeleton, which is always one less than the parent. There are always manifold_dim + 1
     # types of geometry objects in a topology.
+    # suggestion: this allocates a new slice on every call; returning an `NTuple` (e.g.
+    # `ntuple(i -> size(parent, i), Val(manifold_dim + 1))`) should avoid it.
     return size(get_parent_topology(topology))[1:(manifold_dim + 1)]
 end
 
 function Base.size(
     topology::SkeletonTopology{manifold_dim}, geometric_dim_id::Int
 ) where {manifold_dim}
+    # typo: topolgy -> topology
     # This boundscheck is stricter than the one for the parent topology, since the skeleton
     # topolgy is lower-dimensional.
     @boundscheck begin
@@ -135,9 +145,13 @@ end
 ############################################################################################
 #                                    Parent information                                    #
 ############################################################################################
+# suggestion(non-blocking): this recomputes `compute_neighbours` (and allocates) on every
+# call, and it is called on every evaluation of a `SkeletonGeometry`. Since topologies are
+# immutable, the parents could be precomputed in the constructor.
 """
     get_patch_parents(topology::SkeletonTopology, patch_id::Int)
 
+(question: what is `N`?)
 Return the `4 × N` matrix describing the patches of the parent topology that the skeleton
 patch `patch_id` bounds, in the format documented for [`compute_neighbours`](@ref).
 

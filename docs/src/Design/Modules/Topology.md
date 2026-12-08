@@ -9,12 +9,16 @@ Topology
 ```
 
 ## [Defining a topology for your mesh](@id TopologyMesh)
-Since the main goal of the `Topology`-module is to represent the topology of an unstructured mesh, we start by looking at the main topology struct:
+Since the main goal of the `Topology`-module (nitpick: hyphen is not needed here) is to
+represent the topology of an unstructured mesh, we start by looking at the main topology
+struct:
 ```@docs
 MeshTopology
 ```
 
 ::: details Internals: `MeshTopology` construction
+issue(blocking): this block is broken in the docs, and capturing a few of the paragraphs
+below. Maybe using `::::` with 4 `:` helps?
 When constructing a [`MeshTopology`](@ref), the constructors call the following functions (where appropriate).
 ```@docs
 _process_vertices
@@ -38,11 +42,14 @@ get_patch_parents
 
 ## [Common functionality for topologies](@id TopologyCommonFunctions)
 The above [`MeshTopology`](@ref) and [`SkeletonTopology`](@ref) are both concrete subtypes of [`AbstractTopology`](@ref).
+(typo: works)
 Much of the functionality of the topology module work for both topologies.
+(suggestion: this sentence needs restructuring)
 An important part of the topology feature are obtained neighbour information using the following function.
 ```@docs
 compute_neighbours
 ```
+(issue: the title of this block is also broken)
 ::: details Internals: neighbour computations
 The neighbour computations are handled with the following functions.
 ```@docs
@@ -68,6 +75,7 @@ get_global_id
 ```
 
 More basic information can also be obtained as follows. 
+(nitpick: the hyphen is not needed)
 Note that you can also use Julia's `size`-function to obtain the number of geometric objects per dimension.
 ```@docs
 get_local_size
@@ -76,6 +84,7 @@ get_topological_patch
 
 Once the topology is connected to a geometry, it is also possible to plot the geometry and topology for visual inspection.
 Note that this also requires using (GL)Makie, so that the plotting extension (see [Plot](@ref)) is activated.
+(suggestion: the plot looks nice, but the labels on the top are cut-off)
 ```@example
 using Mantis
 using GLMakie
@@ -104,6 +113,7 @@ AbstractTensorProductPatch
 ```
 
 ### [Available Patch Types](@id TopologyPatchTypes)
+(typo: is build)
 Every [`AbstractTopology`](@ref) is build using patches of a given type. 
 These are all subtypes of [`AbstractPatch`](@ref).
 Currently, the following patch types are available:
@@ -157,6 +167,7 @@ The position id is expressed as an `NTuple{manifold_dim, Int}`, with each entry 
 Each entry encodes the position of the geometric object along each reference axis:
 - `-1`: object is located at the minimum of that axis.
 - `+1`: object is located at the maximum of that axis.
+typo: double space
 - `0`: object  extends along that axis (e.g. an edge aligned with it).
 
 For example:
@@ -170,12 +181,14 @@ For example:
 - Vertex 1: position `(-1, -1)` (at ξ = -1, η = -1)
 - Edge 1: position `(-1, 0)` (at ξ = -1, extends along η)
 - Edge 3: position `(0, -1)` (extends along ξ, at η = -1)
+(typo: axis -> axes)
 - Face 1: position `(0, 0)` (extends along the two axis ξ and η)
 
 3D elements:
 - Vertex 1: position `(-1, -1, -1)` (at ξ = -1, η = -1, ζ = -1)
 - Edge 4: position `(0, 1, -1)` (extends along ξ, at η = +1, ζ = -1)
 - Face 1: position `(-1, 0, 0)` (at ξ = -1, extends along η and ζ)
+(typo: axis -> axes)
 - Volume 1: position `(0, 0, 0)` (extends along the three axis, ξ, η, and ζ)
 
 You can always convert between these two ids using the following functions.
@@ -187,6 +200,7 @@ position_to_id
 
 ### [Dof placement](@id TopologyDOFPlacement)
 
+typo: to known -> to know
 Every function space in `Mantis` (see [`FunctionSpaces`](@ref)) stores a dof partition to known which functions are active on which part of the patch. 
 This dof partition is split into different divisions, one per topological object of a patch.
 To obtain the division located on a given topological object, the following function can be used.

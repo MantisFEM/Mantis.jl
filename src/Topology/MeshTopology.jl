@@ -7,6 +7,7 @@
 
 Topological structure of a collection of patches (of equal shape) forming a mesh.
 
+(issue: missing the outer constructor without `Val`)
 # Constructors
 - `MeshTopology(
         patches::Vector{NTuple{num_patch_vertices, Int}},
@@ -26,6 +27,7 @@ Topological structure of a collection of patches (of equal shape) forming a mesh
 
 # Examples
 Two (topological) squares, side-by-side, both oriented in the same way:
+issue(blocking): This example diagram and the one below are broken in the docs.
 4 - 3 - 6
 |   |   |
 1 - 2 - 5
@@ -57,6 +59,7 @@ true
 - `topological_patch::PT`: The [`AbstractPatch`](@ref) object out of which the mesh is made.
 - `incidence_relations::Vector{Vector{Vector{Vector{Int}}}}`: The incidence relations
     between geometric objects of different dimensions.
+    suggestion: would be nice to reference the explanation of the indexing in this object.
 - `num_geometric_objects::Vector{Int}`: Total number of global geometric objects per
     topological dimension.
 
@@ -78,8 +81,13 @@ struct MeshTopology{manifold_dim, num_patches, PT} <:
             patches, topological_patch, num_patches
         )
 
+        # nitpick: the same `self_ir` vector is shared by all diagonal entries (here and in
+        # the other constructors). Since `getindex` returns the internal vectors, a `push!`
+        # on one of them changes all of them.
         self_ir = Vector{Vector{Int}}()
         num_geometric_objects = [num_vertices, num_patches]
+        # nitpick: this constructor uses `collect.`, while the 2D/3D ones rely on implicit
+        # `convert`. The three inner constructors could probably be merged into one.
         incidence_relations = [
             [self_ir, collect.(vertex2patch._v)], [collect.(patch2vertex._v), self_ir]
         ]
@@ -156,11 +164,12 @@ function MeshTopology(
     return MeshTopology(patches_vec, topological_patch, Val(num_patches))
 end
 
+#(issue: docstring does not match the method signature)
 """
     _process_vertices(patches, topological_patch)
 
 Process the given `patches` of `topological_patch` to obtain the incidence relations between
-vertices and patches. Used when constructing a [`MeshTopology`](@ref) with manifold_dim 1
+vertices and patches. Used when constructing a [`MeshTopology`](@ref) with manifold_dim 1 (suggestion: `manifold_dim`)
 or larger.
 
 In table 1 of [Krysl2021](@cite) (for a 3D topology), this computes (3, 0) and (0, 3).
@@ -170,6 +179,8 @@ function _process_vertices(
     topological_patch::AbstractPatch{manifold_dim, num_patch_vertices},
     num_patches::Int,
 ) where {manifold_dim, num_patch_vertices}
+    # issue(non-blocking): an empty mesh (`num_patches == 0`) gets a `BoundsError` from deep
+    # inside MeshCore; an `ArgumentError` here would be clearer.
     if length(patches) != num_patches
         throw(
             ArgumentError(
@@ -224,6 +235,7 @@ function _process_vertices(
                     "All vertices must be consecutively numbered starting at 1. However, ",
                     "vertices ",
                     join(disconnected_vertices, ", ", " and "),
+                    # typo: mising -> missing
                     " are not connected to any patch and thus mising.",
                 ),
             ),
@@ -237,8 +249,8 @@ end
     _process_facets(patch2vertex)
 
 Process the given `patch2vertex` relation to obtain the incidence relations between
-facets (edges in 2D, faces in 3D) and vertices & patches. Used when constructing a
-[`MeshTopology`](@ref) with manifold_dim 2 or larger.
+facets (edges in 2D, faces in 3D) and vertices & patches.(nitpick: replace & with and) Used when constructing a
+[`MeshTopology`](@ref) with manifold_dim 2 or larger. (suggestion: `manifold_dim`)
 
 In table 1 of [Krysl2021](@cite) (for a 3D topology), this computes (2, 0), (0, 2),
 (3, 2), and (2, 3).
@@ -258,8 +270,8 @@ end
     _process_ridges(face2vertex, patch2vertex)
 
 Process the given `face2vertex` and `patch2vertex` relations to obtain the incidence
-relations between ridges (edges in 3D) and vertices, faces & patches. Used when
-constructing a [`MeshTopology`](@ref) with manifold_dim 3 or larger.
+relations between ridges (edges in 3D) and vertices, faces & patches.(nitpick: replace & with and) Used when
+constructing a [`MeshTopology`](@ref) with manifold_dim 3 or larger. (suggestion: `manifold_dim`)
 
 In table 1 of [Krysl2021](@cite) (for a 3D topology), this computes (1, 0), (0, 1),
 (3, 1), (1, 3), (2, 1), and (1, 2).
@@ -299,6 +311,7 @@ end
 ############################################################################################
 #                                         Indexing                                         #
 ############################################################################################
+# nitpick: `IndexStyle` has no meaning for a type that is not an `AbstractArray`.
 Base.IndexStyle(::Type{<:MeshTopology}) = IndexLinear()
 function Base.getindex(topology::MeshTopology, i::Int, k::Int)
     @boundscheck begin
@@ -315,6 +328,9 @@ end
 ############################################################################################
 #                                          Sizes                                           #
 ############################################################################################
+# issue(non-blocking): this returns the internal mutable `Vector`. It's also inconsistent
+# with `size(patch)`, which returns a `Tuple`. Storing `num_geometric_objects` as an
+# `NTuple` would fix both.
 Base.size(topology::MeshTopology) = topology.num_geometric_objects
 Base.size(topology::MeshTopology, geometric_dim_id::Int) = size(topology)[geometric_dim_id]
 
@@ -332,6 +348,8 @@ const SINGLE_PATCH_TOPOLOGY_3D = Topology.MeshTopology(
 single_patch_tensorproduct_topology(::Val{1}) = SINGLE_PATCH_TOPOLOGY_1D
 single_patch_tensorproduct_topology(::Val{2}) = SINGLE_PATCH_TOPOLOGY_2D
 single_patch_tensorproduct_topology(::Val{3}) = SINGLE_PATCH_TOPOLOGY_3D
+# note: this method will make some of our tests break, I think, since they rely on
+# geometries with manifold_dim > 3.
 function single_patch_tensorproduct_topology(::Val{manifold_dim}) where {manifold_dim}
     return throw(
         ArgumentError(
@@ -347,6 +365,7 @@ end
 ############################################################################################
 #                                 Tensor-product topologies                                #
 ############################################################################################
+#(issue: docstring is commented out)
 # """
 #     tensor_product_topology(factors::NTuple{num_factors, AbstractTopology})
 #     tensor_product_topology(factors::AbstractTopology...)
@@ -376,6 +395,8 @@ function tensor_product_topology(
     num_patches = prod(factor_num_patches)
 
     vmd = Val(manifold_dim)
+    # issue(non-blocking): this shortcut drops the vertex identifications of the factors,
+    # e.g. a periodic single-patch line `((1, 1),)` times a line gives a plain quad.
     num_patches == 1 && return Topology.single_patch_tensorproduct_topology(vmd)
 
     patch = tensor_product_patch(vmd)

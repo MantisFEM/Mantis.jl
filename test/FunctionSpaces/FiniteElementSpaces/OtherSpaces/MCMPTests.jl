@@ -34,6 +34,8 @@ function _edge_number_to_dofpart_division(edge_number::Int)
     end
 end
 
+# suggestion: this still glues the patches by hand; it could be replaced by (or
+# cross-checked against) `C0Space`.
 function create_multi_patch_c0_space(
     function_spaces::T,
     patch_connectivity::NTuple{num_patches, NTuple{4, NTuple{2, Int}}},
