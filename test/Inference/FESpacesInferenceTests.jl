@@ -1,4 +1,6 @@
 module FESpacesInferenceTests
+# suggestion: no `@test_opt` for `get_dofs`, `get_boundary_dofs`, `get_interface_dofs` or
+# `get_interior_dofs`.
 
 using Mantis
 using Memoization

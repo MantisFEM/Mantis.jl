@@ -1,4 +1,6 @@
 module TensorProductGeometryTests
+# suggestion: missing tests for `iteration_order`, for Jacobians of mixed Int/Float factors,
+# and for multi-patch factors (`get_lin_num_elements` vs `get_factor_element_ids`).
 
 using Mantis
 
@@ -877,6 +879,9 @@ end
             ],
         )
         @test @expected set_evaluations k -> Geometry.evaluate(geometry, k, xi_set) approx_array
+        # issue(non-blocking): these reference Jacobians are the same at every point (ξ = 0,
+        # 1 and 0.5), which encodes the `PointSet` Jacobian bug in
+        # `TensorProductGeometry.jacobian`.
         set_jacobians = Dict{Int, Vector{SMatrix{3, 2, Float64, 6}}}(
             1 => [
                 SMatrix{3, 2, Float64, 6}(

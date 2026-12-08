@@ -24,6 +24,7 @@ Supertype for all geometries.
 - `image_dim`: Embedding dimension of the geometry. For example, a planar geometry will
     have a `manifold_dim` and `image_dim` of 2. But a surface embedded in 3D will have a
     `manifold_dim` of 2 and an `image_dim` of 3.
+(typo: number of patch -> number of patches)
 - `num_patches`: The number of patch that constitute the geometry. There can be many
     elements on one patch, but a single patch is always structured as a tensorial cube. The
     multi-patch setting allows for an unstructured connecting of the patches, allowing more
@@ -486,6 +487,7 @@ element identified by `element_id` of a given `geometry`.
 - `::Vector{NTuple{image_dim, SMatrix{manifold_dim, manifold_dim}}`: The hessian at the
     physical points corresponding to the canonical points `xi` on element `element_id`. The
     length of the vector equals the number of evaluation points. Per points, there are
+    (typo: hessian metrices -> Hessian matrices)
     `image_dim` many hessian metrices, hence the tuple.
 
 # Notes
@@ -575,6 +577,7 @@ function get_factor_evaluation_points(
     return throw(MethodError(get_factor_evaluation_points, (geometry, xi)))
 end
 
+# chore: remove the commented-out code (here and further below).
 # Methods to obtain coordinates of vertices, edges, etc. based on topological ids.
 # """
 #     get_canonical_point(geometry::AbstractGeometry, local_vertex_id::Int)
@@ -652,6 +655,9 @@ function get_elements(geometry::AbstractGeometry, patch_id, local_object_id, geo
     )
 end
 
+# issue(non-blocking): the docstring lists `VT`-first signatures and geometry-only methods
+# that do not exist (they are commented out below). In the actual methods, `VT` is the last
+# positional argument. Same for `get_edge_coordinates`.
 """
     get_vertex_coordinates(geometry::AbstractGeometry)
     get_vertex_coordinates(geometry::AbstractGeometry, patch_id::Int)
@@ -680,6 +686,7 @@ function get_vertex_coordinates(
     xi_vertex = Points.get_canonical_points(
         get_topology(geometry), local_vertex_id, 0, 1, eltype(VT)
     )
+    # chore: remove the commented-out `@show`.
     # @show element_id
     coord = NTuple{get_image_dim(geometry), eltype(VT)}(
         vec(evaluate(geometry, element_id, xi_vertex))
@@ -703,6 +710,7 @@ function get_vertex_coordinates(
         return get_vertex_coordinates(geometry, patch_id, local_vertex_id, VT)
     end
 end
+# chore: remove the commented-out code.
 # function get_vertex_coordinates(
 #     geometry::AbstractGeometry, ::Type{VT}=NTuple{get_image_dim(geometry), eltype(geometry)}
 # ) where {VT}
@@ -784,6 +792,7 @@ function get_edge_coordinates(
         return get_edge_coordinates(geometry, patch_id, local_edge_id, VT)
     end
 end
+# chore: remove the commented-out code.
 # function get_edge_coordinates(geometry::AbstractGeometry)
 #     return get_edge_coordinates(NTuple{get_image_dim(geometry), eltype(geometry)}, geometry)
 # end

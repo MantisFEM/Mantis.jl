@@ -1,4 +1,6 @@
 module GeometryInferenceTests
+# suggestion: no `SkeletonGeometry`/`HierarchicalGeometry` cases, and no `@test_opt` on
+# `get_elements`/`get_vertex_coordinates`.
 
 using Mantis
 using Test
@@ -153,6 +155,8 @@ geom_unstr = Geometry.UnstructuredGeometry(
         [(1, 2, 3, 4), (2, 5, 6, 3), (5, 7, 8, 6)], Topology.QUAD, Val(3)
     ),
 )
+# question: why are these commented out? They covered the heterogeneous-input case that the
+# `UnstructuredGeometry` docstring warns about.
 # geom_unstr2 = Geometry.UnstructuredGeometry((
 #     Geometry.TensorProductGeometry((
 #         Geometry.CartesianGeometry(((LinRange(0.0, 1.0, 2),))),
@@ -278,6 +282,7 @@ for geo in geos
             @test_opt Geometry.jacobian(geo, 5, xi_3D_set)
             @test_opt Geometry.hessian(geo, 5, xi_3D_set)
         end
+    # chore: dead code, since 4D/11D geometries are no longer supported.
     elseif Geometry.get_manifold_dim(geo) == 4
         @test_opt Geometry.evaluate(geo, 5, xi_4D)
         @test_opt Geometry.jacobian(geo, 5, xi_4D)

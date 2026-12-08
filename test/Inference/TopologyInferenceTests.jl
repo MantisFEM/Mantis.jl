@@ -1,4 +1,7 @@
 module TopologyInferenceTests
+# suggestion: no inference tests for `SkeletonTopology`, `get_boundaries_and_interfaces`,
+# the 3-argument `compute_neighbours`, `include_local_patch=false`,
+# `id_to_position`/`position_to_id`/`id_to_dof_division`, or `tensor_product_topology`.
 
 using Mantis
 using Test
@@ -23,6 +26,8 @@ topology_10patch_1D = Topology.MeshTopology(
 
 # 2D
 # Single-patch
+# nitpick: maybe replace the commented-out `@test_opt`s (here and below) with a short note
+# like the one further down.
 # @test_opt Topology.MeshTopology([(1, 2, 3, 4)], Topology.QUAD, Val(1))
 topology_1patch_2D = Topology.MeshTopology([(1, 2, 3, 4)], Topology.QUAD, Val(1))
 # Multi-patch with same origin
@@ -109,6 +114,8 @@ for topology in topologies
     @test_opt Topology.get_local_size(topology)
     @test_opt Topology.get_local_size(topology, 2)
     @test_opt lastindex(topology)
+    # issue(non-blocking): this relies on `get_global_id` accepting
+    # `local_dim > container_dim` (see `Topology.jl`).
     @test_opt Topology.get_global_id(topology, 1, 0, 2, 1)
     @test_opt Topology.get_global_id(topology, 1, 1, 0)
     @test_opt Topology.get_local_id(topology, 1, 1, 0)

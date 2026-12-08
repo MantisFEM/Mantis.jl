@@ -11,9 +11,12 @@ A geometry consisting of multiple patches, each with its own geometry.
     therefore a significant performance penalty.
 
 # Fields
+(issue: the type parameters in the header (`T`, `GP`) don't match the struct (`PT`, `GT`),
+and `NTuple{GP, num_patches}` has its arguments swapped.)
 - `topology::T`: A [`Topology.AbstractTopology`](@ref) specifying how the patches connect.
 - `geometry_per_patch::NTuple{GP, num_patches}`: The geometries for each patch.
 - `num_elements::Int`: The total number of elements in the geometry.
+(typo: elments -> elements)
 - `num_elements_per_patch::NTuple{num_patches, Int}`: The number of elments per patch.
 """
 struct UnstructuredGeometry{manifold_dim, image_dim, num_patches, PT, GT} <:
@@ -30,6 +33,8 @@ struct UnstructuredGeometry{manifold_dim, image_dim, num_patches, PT, GT} <:
         image_dim,
         num_patches,
         GT <: NTuple{num_patches, AbstractGeometry{manifold_dim, image_dim, 1}},
+        # issue(non-blocking): accepts any `AbstractTopology`, but the field is a
+        # `MeshTopology`.
         T <: Topology.AbstractTopology{manifold_dim, num_patches},
     }
         num_elements_per_patch = ntuple(num_patches) do i
@@ -77,6 +82,9 @@ function get_geometry(geometry::UnstructuredGeometry, patch_id::Int)
     return geometry.geometry_per_patch[patch_id]
 end
 
+# issue(blocking): there is no method with `rotation` and `orientation`, so
+# `SkeletonGeometry(UnstructuredGeometry(...))` throws a `MethodError` on evaluation. This
+# probably also affects `FEGeometry`s built on GTB-spline spaces, which forward 6 arguments.
 function get_elements(
     geometry::UnstructuredGeometry, patch_id, local_object_id, geometric_dim
 )

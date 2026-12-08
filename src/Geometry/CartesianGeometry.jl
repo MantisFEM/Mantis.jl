@@ -9,6 +9,7 @@ Cartesian geometry in `manifold_dim` dimensions. Has `num_patches` patches, even
 each patch is still a Cartesian grid. Note that the patches are not required to have a
 matching grid. The `image_dim` is not part of the `CartesianGeometry` type, as it is always
 equal to the `manifold_dim`. A Cartesian geometry can have non-uniformly spaced elements,
+(typo: form -> from)
 but every element is only a scaling and/or translation away form the canonical element.
 
 # Constructors
@@ -23,6 +24,7 @@ but every element is only a scaling and/or translation away form the canonical e
     patch constructor.
 
 # Fields
+(issue: the field types `T`, `B`, `CI` and `LI` do not match the struct definition.)
 - `topology::T`: A [`Topology.AbstractTopology`](@ref) specifying the connectivity
     information.
 - `breakpoints::B`: Grid point locations per patch and per dimension.
@@ -74,6 +76,7 @@ struct CartesianGeometry{manifold_dim, num_patches, PT, NT} <:
                 throw(
                     ArgumentError(
                         LazyString(
+                            # typo: stricly -> strictly
                             "Breakpoints should be stricly increasing, but the ",
                             "breakpoints in direction ",
                             index,
@@ -192,6 +195,11 @@ function get_elements(
 
     # Drop the dimensions the object is fixed along, so that the result is an array of
     # dimension geometric_dim. These dimensions are indicated by the zeros in the position.
+    # issue(non-blocking): `dropdims` with `dims` computed at runtime (and the
+    # `transpose`/`rotl90` below, which change the array type) might make this method infer
+    # as `Any`. This propagates to `evaluate`/`jacobian` of `SkeletonGeometry` through
+    # `get_parent_elements`. Building an `Array{Int, geometric_dim}` with a `Val`, or
+    # computing the indices explicitly, would avoid this.
     dims_to_drop = Tuple(findall(!iszero, position))
     element_ids = dropdims(element_ids .+ offset; dims=dims_to_drop)
 
@@ -233,6 +241,10 @@ function get_factor_num_elements(
             local_object_id,
         )
 
+        # issue(non-blocking): returning 0 for the fixed directions makes the keyword method
+        # `get_num_elements(geometry, patch_id; geometric_dim=1)` (below) return 0 because
+        # of `prod`, while the positional generic method returns the actual number of
+        # elements on the object Should this be 1?
         constituent_num_elements = ntuple(manifold_dim) do i
             if position[i] == 0
                 return num_elements_per_dimension[i]
@@ -245,6 +257,9 @@ function get_factor_num_elements(
     end
 end
 
+# nitpick: this returns a generator, while the other `get_factor_num_elements` methods
+# return tuples. The meaning of the function also changes with the number of arguments (per
+# factor vs per direction). Maybe rename one of them?
 function get_factor_num_elements(geometry::CartesianGeometry)
     return (get_factor_num_elements(geometry, i) for i in 1:get_num_patches(geometry))
 end
@@ -277,6 +292,8 @@ end
 ############################################################################################
 #                               Sizes, shapes, lengths, etc.                               #
 ############################################################################################
+# question: is this keyword method used anywhere? It disagrees with the positional one (see
+# `get_factor_num_elements`).
 function get_num_elements(
     geometry::CartesianGeometry{manifold_dim},
     patch_id::Int;
@@ -347,6 +364,8 @@ function evaluate(
     xi::Points.AbstractPoints{manifold_dim, T},
 ) where {manifold_dim, num_patches, T}
     factor_element_id, patch_id = get_factor_element_ids(geometry, element_id)
+    # nitpick: `get_element_lengths` calls `get_factor_element_ids` again, so it is computed
+    # twice per evaluation.
     scaling = get_element_lengths(geometry, element_id)
     offset = ntuple(manifold_dim) do dim
         return get_breakpoint(geometry, patch_id, dim, factor_element_id[dim])
@@ -397,6 +416,8 @@ function hessian(
     # The Hessian is zero for Cartesian geometries.
     num_points = Points.get_num_points(xi)
     return [ntuple(manifold_dim) do _
+        # suggestion(non-blocking): the eltype of `xi` could be used instead, right? I think
+        # this create a Float64 matrix
         return zeros(SMatrix{manifold_dim, manifold_dim})
     end for _ in 1:num_points]
 end

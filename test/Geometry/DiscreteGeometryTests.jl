@@ -1,3 +1,4 @@
+# nitpick: rename this file to `FEGeometryTests.jl`.
 module FEGeometryTests
 
 using Mantis
@@ -1509,6 +1510,7 @@ end
     @test @expected jacobians k -> Geometry.jacobian(geometry, k, xi) approx_scalar
 end
 
+# chore: remove (or restore) this commented-out block.
 # ############################################################################################
 # #                                NURBS vs GTB basis annulus                               #
 # ############################################################################################

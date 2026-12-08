@@ -227,6 +227,8 @@ function get_matching_dof_permutation(
     interior_dofs,
 )
     # Vertices are single dofs.
+    # question: Is there necessarily true? for example, we have the option for `n_dofs_left`
+    # in BSplines.
     dim == 0 && return [1]
 
     ref_vertices, ref_corners, ref_axes = get_object_corners(
@@ -436,6 +438,7 @@ end
 ############################################################################################
 #                                         C0 space                                         #
 ############################################################################################
+# praise: great work on this one!
 """
     C0Space{manifold_dim, num_patches, T, G, GP, TE, TI, TJ} <:
        AbstractFESpace{manifold_dim, 1, num_patches}
@@ -460,6 +463,7 @@ interfaces (edges, faces, vertices) must have matching dofs.
         G <: Geometry.AbstractGeometry{manifold_dim, image_dim, num_patches},
         GP <: Geometry.AbstractGeometry,
     }`: General constructor. Takes care of numbering the dofs on unstructured patch layouts
+        type: account -> accounts
         based on the topology of the given geometries. Also account for rotated and/or
         flipped geometric objects.
 
@@ -475,8 +479,10 @@ interfaces (edges, faces, vertices) must have matching dofs.
     tuple of patch_id and local_dof) to a global dof.
 
 # Type parameters
+issue(blocking): missing `T`
 - `manifold_dim, num_patches`: See [`AbstractFESpace`](@ref) for the details.
 - `G`, `GP`: Geometry types (see [`Geometry.AbstractGeometry`](@ref)) for the physical and
+    (typo: parameteric -> parametric)
     parameteric geometries.
 - `TE`, `TI`, `TJ`: Type parameters of the stored [`ExtractionOperator`](@ref).
 """
@@ -505,6 +511,8 @@ function C0Space(
     G <: Geometry.AbstractGeometry{manifold_dim, image_dim, num_patches},
     GP <: Geometry.AbstractGeometry,
 }
+    # suggestion(blocking): we should check that the number of elements of the function
+    # spaces and geometries match for each patch
     topology = Geometry.get_topology(geometry)
     topological_patch = Topology.get_topological_patch(topology)
     numbering = DofNumbering(Val(num_patches), 3^manifold_dim)
@@ -555,6 +563,11 @@ function get_local_basis(
     patch_id, local_element_id = get_patch_and_local_element_id(space, element_id)
 
     # Only keep the evaluations, not the indices.
+    # issue(non-blocking): we have a runtime indexing of the spaces tuple, but we don't
+    # restrict the types to be the same. This will be type stable unstable.
+    # Do we want to enforce homogeneous types?
+    # issue(non-blocking): also, if we have an indentity extraction, why overload
+    # `get_local_basis` and not `evaluate`?
     return evaluate(space.function_spaces[patch_id], local_element_id, xi, nderivatives)[1]
 end
 

@@ -81,6 +81,8 @@ function solve_one_form_hodge_laplacian(X⁰, X¹, f¹, dΩ, bc_type="")
         A, b = Assemblers.assemble(weak_form)
     elseif bc_type == "dirichlet"
         offset = Forms.get_num_basis(X⁰)
+        # issue(blocking): this method no longer exists. Should have something similar to
+        # `get_boundary_dofs` for function spaces
         trace_ids = Forms.trace_basis_idxs(X¹)
         bc = Dict{Int, Float64}(i + offset => 0.0 for i in trace_ids)
         A, b = Assemblers.assemble(weak_form, bc)

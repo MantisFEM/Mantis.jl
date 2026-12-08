@@ -12,6 +12,8 @@ end
     include("TensorProductGeometryTests.jl")
 end
 @testset "FEGeometry" begin
+    # nitpick: the file is still called `DiscreteGeometryTests.jl`, but it tests
+    # `FEGeometry`.
     include("DiscreteGeometryTests.jl")
 end
 @testset "UnstructuredGeometry" begin

@@ -143,6 +143,7 @@ two_form_field_BBB_3D_2 = Forms.FormField(
     two_form_space_BBB_3D_2, coeffs_3D_BBB_2, "two-form-field-BBB-2"
 )
 
+# chore: remove these (with a note on the dimension limit) or restore them.
 # # 4D
 # B1111_4D = FunctionSpaces.TensorProductSpace((B1_1D, B1_1D, B1_1D, B1_1D))
 # B1112_4D = FunctionSpaces.TensorProductSpace((B1_1D, B1_1D, B1_1D, B2_1D))

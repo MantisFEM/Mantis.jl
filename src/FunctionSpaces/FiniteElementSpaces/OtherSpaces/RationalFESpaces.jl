@@ -114,6 +114,8 @@ function evaluate(
                 # Get the location where the derivative is stored
                 der_idx = get_derivative_idx(key)
                 # Compute the weight and its derivative
+                # suggestion(non-blocking): these computations do not depend on the
+                # derivative key and should be hoisted out of the loops.
                 temp =
                     homog_basis[1][1][1] *
                     LinearAlgebra.Diagonal(space.weights[basis_indices])
