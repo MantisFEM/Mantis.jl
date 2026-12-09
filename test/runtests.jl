@@ -48,7 +48,7 @@ end
 @static if VERSION >= v"1.12"
     if isempty(VERSION.prerelease)
         Pkg.activate("Inference")
-        Pkg.develop(PackageSpec(path=dirname(@__DIR__)))
+        Pkg.develop(path="..")
         Pkg.instantiate()
         @testset verbose = true "Inference Tests" include("Inference/runtests.jl")
     end
