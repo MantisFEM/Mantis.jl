@@ -45,6 +45,11 @@ n_evaluation_points = Points.get_num_points(ξ_evaluation)
 # Element where to evaluate
 element_idx = 1
 
+# Global basis indices of `space` on the element, shared by all components.
+function get_element_indices(space)
+    return collect(FunctionSpaces.get_basis_indices(space, element_idx))
+end
+
 # 0-forms
 zero_form_space_eval, zero_form_space_idx = Forms.evaluate(
     zero_form_space_2d, element_idx, ξ_evaluation
@@ -57,8 +62,8 @@ n_active_basis_0_form = FunctionSpaces.get_num_basis(TP_Space_2d, element_idx)
 @test size(zero_form_space_eval) == (1,)
 # Check that we get a matrix with the correct dimensions for the single component.
 @test size(zero_form_space_eval[1]) == (n_evaluation_points, n_active_basis_0_form)
-# Single vector component with as many indices as the active basis in the element.
-@test size(zero_form_space_idx[1]) == (n_active_basis_0_form,)
+# Single component with a single expression with the active basis in the element.
+@test zero_form_space_idx == [get_element_indices(TP_Space_2d)]
 
 # 1-forms
 one_form_space_eval, one_form_space_idx = Forms.evaluate(
@@ -67,23 +72,14 @@ one_form_space_eval, one_form_space_idx = Forms.evaluate(
 
 # Test output
 n_active_basis_1_form = FunctionSpaces.get_num_basis(dsTP_1_form_2d, element_idx)
-n_nonzero_basis_in_xi_1 = FunctionSpaces.get_num_basis(TP_Space_2d, element_idx)
-n_nonzero_basis_in_xi_2 = n_nonzero_basis_in_xi_1  # Because the component spaces are equal.
 
 @test size(one_form_space_eval) == (2,)  # check that we get two components
+# All components are evaluated on all the active basis in the element.
 @test all([
     size(form_component) == (n_evaluation_points, n_active_basis_1_form) for
     form_component in one_form_space_eval
-])  # check that we get a matrix with the correct dimensions per component
-# We should get one single vector with as many indices as the active basis in the element
-@test size(one_form_space_idx[1]) == (n_active_basis_1_form,)
-
-# check that for the first component the second set of basis are all zero (because the
-# underlying space is a direct sum space)
-@test sum(abs.(one_form_space_eval[1][:, (n_nonzero_basis_in_xi_1 + 1):end])) == 0.0
-# check that for the second component the first set of basis are all zero (because the
-# underlying space is a direct sum space)
-@test sum(abs.(one_form_space_eval[2][:, 1:n_nonzero_basis_in_xi_2])) == 0.0
+])
+@test one_form_space_idx == [get_element_indices(dsTP_1_form_2d)]
 
 # top-forms
 top_form_space_eval, top_form_space_idx = Forms.evaluate(
@@ -97,7 +93,7 @@ n_active_basis_top_form = FunctionSpaces.get_num_basis(TP_Space_2d, element_idx)
 # check that we get a matrix with the correct dimensions for the single component
 @test size(top_form_space_eval[1]) == (n_evaluation_points, n_active_basis_top_form)
 # check that we get one single vector with as many indices as the active basis in the element
-@test size(top_form_space_idx[1]) == (n_active_basis_top_form,)
+@test top_form_space_idx == [get_element_indices(TP_Space_2d)]
 
 # Exterior derivative
 
@@ -110,9 +106,9 @@ d_zero_form_space_eval, d_zero_form_space_idx = Forms.evaluate(
 # Test output
 n_active_basis_0_form = FunctionSpaces.get_num_basis(TP_Space_2d, element_idx)
 
-@test size(d_zero_form_space_eval) == (2,)  # check that we get three components (3D)
-# check that we get one single vector with as many indices as the active basis in the element
-@test size(d_zero_form_space_idx[1]) == (n_active_basis_0_form,)
+@test size(d_zero_form_space_eval) == (2,)  # check that we get two components (2D)
+# All components of the gradient are spanned by the basis of the 0-form.
+@test d_zero_form_space_idx == [get_element_indices(TP_Space_2d)]
 @test all([
     size(form_component) == (n_evaluation_points, n_active_basis_0_form) for
     form_component in d_zero_form_space_eval
@@ -128,9 +124,9 @@ d_one_form_space_eval, d_one_form_space_idx = Forms.evaluate(
 # Test output
 n_active_basis_1_form = FunctionSpaces.get_num_basis(dsTP_1_form_2d, element_idx)
 
-@test size(d_one_form_space_eval) == (1,)  # check that we get three components (3D)
-# check that we get one single vector with as many indices as the active basis in the element
-@test size(d_one_form_space_idx[1]) == (n_active_basis_1_form,)
+@test size(d_one_form_space_eval) == (1,)  # check that we get one component (2D)
+# The curl mixes both components, which share the same indices.
+@test d_one_form_space_idx == [get_element_indices(dsTP_1_form_2d)]
 @test all([
     size(form_component) == (n_evaluation_points, n_active_basis_1_form) for
     form_component in d_one_form_space_eval
@@ -211,7 +207,7 @@ n_active_basis_0_form = FunctionSpaces.get_num_basis(dsTP_0_form_3d, element_idx
 
 @test size(zero_form_space_eval) == (1,)  # check that we get one components
 @test size(zero_form_space_eval[1]) == (n_evaluation_points, n_active_basis_0_form)   # check that we get a matrix with the correct dimensions for the single component
-@test size(zero_form_space_idx[1]) == (n_active_basis_0_form,) # check that we get one single vector with as many indices as the active basis in the element
+@test zero_form_space_idx == [get_element_indices(dsTP_0_form_3d)]
 
 # 1-forms
 one_form_space_eval, one_form_space_idx = Forms.evaluate(
@@ -220,21 +216,14 @@ one_form_space_eval, one_form_space_idx = Forms.evaluate(
 
 # Test output
 n_active_basis_1_form = FunctionSpaces.get_num_basis(dsTP_1_form_3d, element_idx)
-n_nonzero_basis_in_xi_1 = FunctionSpaces.get_num_basis(TP_Space_3d, element_idx)
-n_nonzero_basis_in_xi_2 = n_nonzero_basis_in_xi_1  # because we are using the same spaces in the direct sum
-n_nonzero_basis_in_xi_3 = n_nonzero_basis_in_xi_1  # because we are using the same spaces in the direct sum
 
 @test size(one_form_space_eval) == (3,)  # check that we get three components (3D)
+# All components are evaluated on all the active basis in the element.
 @test all([
     size(form_component) == (n_evaluation_points, n_active_basis_1_form) for
     form_component in one_form_space_eval
-])  # check that we get a matrix with the correct dimensions per component
-@test size(one_form_space_idx[1]) == (n_active_basis_1_form,)  # check that we get one single vector with as many indices as the active basis in the element
-
-@test sum(abs.(one_form_space_eval[1][:, (n_nonzero_basis_in_xi_1 + 1):end])) == 0.0  # check that for the first component the second  and third sets of basis are all zero (because the underlying space is a direct sum space)
-@test sum(abs.(one_form_space_eval[2][:, 1:n_nonzero_basis_in_xi_1])) == 0.0  # check that for the second component the first and third sets of basis are all zero (because the underlying space is a direct sum space)
-@test sum(abs.(one_form_space_eval[2][:, (2 * n_nonzero_basis_in_xi_1 + 1):end])) == 0.0
-@test sum(abs.(one_form_space_eval[3][:, 1:(2 * n_nonzero_basis_in_xi_1)])) == 0.0  # check that for the third component the first  and second sets of basis are all zero (because the underlying space is a direct sum space)
+])
+@test one_form_space_idx == [get_element_indices(dsTP_1_form_3d)]
 
 # 2-forms
 two_form_space_eval, two_form_space_idx = Forms.evaluate(
@@ -243,21 +232,14 @@ two_form_space_eval, two_form_space_idx = Forms.evaluate(
 
 # Test output
 n_active_basis_2_form = FunctionSpaces.get_num_basis(dsTP_2_form_3d, element_idx)
-n_nonzero_basis_in_xi_1 = FunctionSpaces.get_num_basis(TP_Space_3d, element_idx)
-n_nonzero_basis_in_xi_2 = n_nonzero_basis_in_xi_1  # because we are using the same spaces in the direct sum
-n_nonzero_basis_in_xi_3 = n_nonzero_basis_in_xi_1  # because we are using the same spaces in the direct sum
 
 @test size(two_form_space_eval) == (3,)  # check that we get three components (3D)
+# All components are evaluated on all the active basis in the element.
 @test all([
-    size(form_component) == (n_evaluation_points, n_active_basis_1_form) for
+    size(form_component) == (n_evaluation_points, n_active_basis_2_form) for
     form_component in two_form_space_eval
-])  # check that we get a matrix with the correct dimensions per component
-@test size(two_form_space_idx[1]) == (n_active_basis_2_form,)  # check that we get one single vector with as many indices as the active basis in the element
-
-@test sum(abs.(two_form_space_eval[1][:, (n_nonzero_basis_in_xi_1 + 1):end])) == 0.0  # check that for the first component the second  and third sets of basis are all zero (because the underlying space is a direct sum space)
-@test sum(abs.(two_form_space_eval[2][:, 1:n_nonzero_basis_in_xi_1])) == 0.0  # check that for the second component the first and third sets of basis are all zero (because the underlying space is a direct sum space)
-@test sum(abs.(two_form_space_eval[2][:, (2 * n_nonzero_basis_in_xi_1 + 1):end])) == 0.0
-@test sum(abs.(two_form_space_eval[3][:, 1:(2 * n_nonzero_basis_in_xi_1)])) == 0.0  # check that for the third component the first  and second sets of basis are all zero (because the underlying space is a direct sum space)
+])
+@test two_form_space_idx == [get_element_indices(dsTP_2_form_3d)]
 
 # top-forms
 top_form_space_eval, top_form_space_idx = Forms.evaluate(
@@ -269,7 +251,7 @@ n_active_basis_top_form = FunctionSpaces.get_num_basis(dsTP_top_form_3d, element
 
 @test size(top_form_space_eval) == (1,)  # check that we get one components
 @test size(top_form_space_eval[1]) == (n_evaluation_points, n_active_basis_top_form)   # check that we get a matrix with the correct dimensions for the single component
-@test size(top_form_space_idx[1]) == (n_active_basis_top_form,) # check that we get one single vector with as many indices as the active basis in the element
+@test top_form_space_idx == [get_element_indices(dsTP_top_form_3d)]
 
 # Exterior derivative
 
@@ -283,7 +265,8 @@ d_zero_form_space_eval, d_zero_form_space_idx = Forms.evaluate(
 n_active_basis_0_form = FunctionSpaces.get_num_basis(dsTP_0_form_3d, element_idx)
 
 @test size(d_zero_form_space_eval) == (3,)  # check that we get three components (3D)
-@test size(d_zero_form_space_idx[1]) == (n_active_basis_0_form,)  # check that we get one single vector with as many indices as the active basis in the element
+# All components of the gradient are spanned by the basis of the 0-form.
+@test d_zero_form_space_idx == [get_element_indices(dsTP_0_form_3d)]
 @test all([
     size(form_component) == (n_evaluation_points, n_active_basis_0_form) for
     form_component in d_zero_form_space_eval
@@ -300,11 +283,12 @@ d_one_form_space_eval, d_one_form_space_idx = Forms.evaluate(
 n_active_basis_1_form = FunctionSpaces.get_num_basis(dsTP_1_form_3d, element_idx)
 
 @test size(d_one_form_space_eval) == (3,)  # check that we get three components (3D)
-@test size(d_one_form_space_idx[1]) == (n_active_basis_1_form,)  # check that we get one single vector with as many indices as the active basis in the element
+# All components of the curl share the indices of the 1-form.
+@test d_one_form_space_idx == [get_element_indices(dsTP_1_form_3d)]
 @test all([
     size(form_component) == (n_evaluation_points, n_active_basis_1_form) for
     form_component in d_one_form_space_eval
-])  # check that we get a matrix with the correct dimensions per component
+])
 @test isapprox(sum(sum.(d_zero_form_space_eval)), 0.0, atol=1e-12)
 
 # 2-forms
@@ -316,8 +300,9 @@ d_two_form_space_eval, d_two_form_space_idx = Forms.evaluate(
 # Test output
 n_active_basis_two_form = FunctionSpaces.get_num_basis(dsTP_2_form_3d, element_idx)
 
-@test size(d_two_form_space_eval) == (1,)  # check that we get three components (3D)
-@test size(d_two_form_space_idx[1]) == (n_active_basis_2_form,)  # check that we get one single vector with as many indices as the active basis in the element
+@test size(d_two_form_space_eval) == (1,)  # check that we get one component (3D)
+# The divergence mixes all components, so it is evaluated on all active basis functions.
+@test d_two_form_space_idx == [get_element_indices(dsTP_2_form_3d)]
 @test all([
     size(form_component) == (n_evaluation_points, n_active_basis_2_form) for
     form_component in d_two_form_space_eval

@@ -783,3 +783,212 @@ function trace_basis_idxs(
     ]
     return basis_idxs
 end
+
+# All components of a form evaluation share the same (global) basis indices per expression,
+# see [`evaluate`](@ref). Operators that combine several components into a single output
+# component (e.g. `d`, `★`, `∧`) can therefore simply add the (weighted) evaluations of the
+# combined components. The helpers below implement this.
+
+"""
+    _allocate_component_matrix(
+        num_points::Int,
+        indices::AbstractVector{<:AbstractVector{Int}},
+        ::Val{expression_rank};
+        T=Float64,
+    ) where {expression_rank}
+
+Allocates a zero array to store the evaluation of a component of an expression with the
+given indices.
+
+# Arguments
+- `num_points::Int`: The number of evaluation points.
+- `indices::AbstractVector{<:AbstractVector{Int}}`: The indices of the expression, per
+    expression. See [`evaluate`](@ref).
+- `::Val{expression_rank}`: The expression rank. Should be constructed from a type
+    parameter, so that it is known at compile time. For expression rank 0, the (dummy)
+    `indices` are ignored.
+
+# Returns
+- `::Array{T, 1 + expression_rank}`: Zero array of size
+    `(num_points, length.(indices[1:expression_rank])...)`.
+
+# Examples
+```jldoctest
+using Mantis
+
+Mantis.Forms._allocate_component_matrix(2, [[3, 5, 7, 8]], Val(1))
+
+# output
+
+2×4 Matrix{Float64}:
+ 0.0  0.0  0.0  0.0
+ 0.0  0.0  0.0  0.0
+```
+"""
+function _allocate_component_matrix(
+    num_points::Int,
+    indices::AbstractVector{<:AbstractVector{Int}},
+    ::Val{expression_rank},
+    T=Float64,
+) where {expression_rank}
+    return zeros(T, num_points, ntuple(e -> length(indices[e]), Val(expression_rank))...)
+end
+
+"""
+    _add_outer_product!(
+        out::AbstractArray{T},
+        values_1::AbstractArray{T, num_dims_1},
+        values_2::AbstractArray{T, num_dims_2},
+        weight,
+    ) where {T, num_dims_1, num_dims_2}
+
+Adds the point-wise (outer) product of the evaluations of two components, scaled by
+`weight`, to `out`, i.e. `out[p, j₁…, j₂…] += weight * values_1[p, j₁…] * values_2[p, j₂…]`.
+
+# Arguments
+- `out::AbstractArray{T}`: Array of size `(num_points, size(values_1)[2:end]...,
+    size(values_2)[2:end]...)`. Modified in-place.
+- `values_1::AbstractArray{T}`, `values_2::AbstractArray{T}`: Evaluations of the components
+    to multiply, with the evaluation points along the first dimension, followed by one
+    dimension per expression.
+- `weight`: The scaling of the product.
+
+# Returns
+- `out::AbstractArray{T}`.
+
+# Examples
+Computes `-α ⊗ β` for an `α` with two basis functions and a `β` with three basis functions:
+```jldoctest
+using Mantis
+
+out = zeros(1, 2, 3)
+Mantis.Forms._add_outer_product!(out, [1.0 2.0], [10.0 20.0 30.0], -1.0)
+
+# output
+
+1×2×3 Array{Float64, 3}:
+[:, :, 1] =
+ -10.0  -20.0
+
+[:, :, 2] =
+ -20.0  -40.0
+
+[:, :, 3] =
+ -30.0  -60.0
+```
+"""
+function _add_outer_product!(
+    out::AbstractArray{T},
+    values_1::AbstractArray{T, num_dims_1},
+    values_2::AbstractArray{T, num_dims_2},
+    weight,
+) where {T, num_dims_1, num_dims_2}
+    for j_2 in CartesianIndices(Base.tail(axes(values_2))),
+        j_1 in CartesianIndices(Base.tail(axes(values_1))),
+        p in axes(out, 1)
+
+        out[p, j_1, j_2] += weight * values_1[p, j_1] * values_2[p, j_2]
+    end
+
+    return out
+end
+
+"""
+    _add_weighted!(
+        out::AbstractArray{T, num_dims},
+        values::AbstractArray{T, num_dims},
+        weights::Union{T, AbstractVector{T}},
+    ) where {T, num_dims}
+
+Adds the evaluation of a component, scaled per point by `weights`, to `out`, i.e.
+`out[p, j…] += weights[p] * values[p, j…]`.
+
+# Arguments
+- `out::AbstractArray{T, num_dims}`: Array of the same size as `values`. Modified in-place.
+- `values::AbstractArray{T, num_dims}`: Evaluation of the component to add, with the
+    evaluation points along the first dimension.
+- `weights::Union{T, AbstractVector{T}}`: Either a constant scaling, or the scaling per
+    evaluation point. Per-point weights should be precomputed (e.g. as a contiguous column
+    of a larger array), since they are read once per point and basis function.
+
+# Returns
+- `out::AbstractArray{T, num_dims}`.
+
+# Examples
+Computes `α₁ - 2α₂` for an `α₁` and `α₂` with two basis functions, evaluated at two points:
+```jldoctest
+using Mantis
+
+out = zeros(2, 2)
+Mantis.Forms._add_weighted!(out, [1.0 2.0; 3.0 4.0], [1.0, 1.0])
+Mantis.Forms._add_weighted!(out, [10.0 20.0; 30.0 40.0], -2.0)
+
+# output
+
+2×2 Matrix{Float64}:
+ -19.0  -38.0
+ -57.0  -76.0
+```
+"""
+function _add_weighted!(
+    out::AbstractArray{T, num_dims},
+    values::AbstractArray{T, num_dims},
+    weights::Union{T, AbstractVector{T}},
+) where {T, num_dims}
+    # With `Base.tail(axes(out))` we drop the point dimension and loop over the indices.
+    for j in CartesianIndices(Base.tail(axes(out))), p in axes(out, 1)
+        out[p, j] += _point_weight(weights, p) * values[p, j]
+    end
+
+    return out
+end
+
+_point_weight(weight::Number, ::Int) = weight
+Base.@propagate_inbounds _point_weight(weights::AbstractVector, p::Int) = weights[p]
+
+"""
+    _point_weights(
+        point_matrix, num_points::Int, num_rows::Int, num_cols::Int, ::Type{T}
+    ) where {T}
+
+Collects the entries of a matrix given per evaluation point into one array, such that the
+weights of each entry are contiguous; see [`_add_weighted!`](@ref).
+
+# Arguments
+- `point_matrix`: Function of the point index returning the (at least `num_rows` by
+    `num_cols`) matrix at that point. It is evaluated once per point.
+- `num_points::Int`: The number of evaluation points.
+- `num_rows::Int`, `num_cols::Int`: The number of rows and columns to collect.
+- `::Type{T}`: The element type of the weights.
+
+# Returns
+- `::Array{T, 3}`: Array `W` of size `(num_points, num_rows, num_cols)`, with
+    `W[p, row, col] = point_matrix(p)[row, col]`.
+
+# Examples
+```jldoctest
+using Mantis
+
+W = Mantis.Forms._point_weights(p -> [p 2p; 3p 4p], 2, 2, 2, Float64)
+W[:, 1, 2]
+
+# output
+
+2-element Vector{Float64}:
+ 2.0
+ 4.0
+```
+"""
+function _point_weights(
+    point_matrix, num_points::Int, num_rows::Int, num_cols::Int, ::Type{T}
+) where {T}
+    weights = Array{T, 3}(undef, num_points, num_rows, num_cols)
+    for p in 1:num_points
+        matrix = point_matrix(p)
+        for col in 1:num_cols, row in 1:num_rows
+            weights[p, row, col] = matrix[row, col]
+        end
+    end
+
+    return weights
+end

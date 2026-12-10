@@ -50,8 +50,8 @@ end
 Binary, algebraic transformation acting on two real-valued operators.
 
 !!! warning
-    The basis underlying each operator must compatible, this is checked. If not compatible
-    an ArgumentError is thrown.
+    Both operators must have the same form-space tree, so that their evaluations have the
+    same basis indices; this is checked, and an `ArgumentError` is thrown otherwise.
 
 # Constructors
 - `BinaryOperatorTransformation(operator_1::O1, operator_2::O2, transformation::T )`:
@@ -428,7 +428,8 @@ function get_form_space_tree(bin_trans::BinaryOperatorTransformation)
         )
     end
 
-    # We can now safely return the tree of just one of the forms, since the trees are the same.
+    # We can now safely return the tree of just one of the forms, since the trees are the
+    # same.
     return tree_form_1
 end
 
@@ -437,8 +438,8 @@ function get_form_space_tree(una_trans::UnaryFormTransformation)
 end
 
 function get_form_space_tree(bin_trans::BinaryFormTransformation)
-    # Note that here we do not need to check if both trees are the same, since this is already
-    # done in the inner constructor of the BinaryFormTransformation struct.
+    # Note that here we do not need to check if both trees are the same, since this is
+    # already done in the inner constructor of the BinaryFormTransformation struct.
     tree_form_1 = get_form_space_tree(bin_trans.form_1)
 
     return tree_form_1
@@ -462,13 +463,18 @@ end
 function evaluate(bin_trans::BinaryOperatorTransformation, element_id::Int)
     operator_1, operator_2 = get_operators(bin_trans)
     transformation = get_transformation(bin_trans)
-    eval_1, indices = evaluate(operator_1, element_id)
+    # Both operators have the same form-space tree, as enforced by the inner constructor, so
+    # their evaluations have the same indices.
+    eval_1, indices_1 = evaluate(operator_1, element_id)
     eval_2, _ = evaluate(operator_2, element_id)
-    for i in eachindex(eval_1, eval_2)
-        eval_1[i] = transformation(eval_1[i], eval_2[i])
+
+    # NOTE: `eachindex` will enforce that the number of points is the same, but it's up to
+    # the user to make sure they are consistent.
+    for p in eachindex(eval_1, eval_2)
+        eval_1[p] = transformation(eval_1[p], eval_2[p])
     end
 
-    return eval_1, indices
+    return eval_1, indices_1
 end
 
 function evaluate(
@@ -487,20 +493,22 @@ function evaluate(
 end
 
 function evaluate(
-    bin_trans::BinaryFormTransformation{manifold_dim},
+    bin_trans::BinaryFormTransformation{manifold_dim, form_rank, expression_rank},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim}
+) where {manifold_dim, form_rank, expression_rank}
     form_1, form_2 = get_forms(bin_trans)
     transformation = get_transformation(bin_trans)
 
-    form_1_eval, indices = evaluate(form_1, element_id, xi)
+    # Both operators have the same form-space tree, as enforced by the inner constructor, so
+    # their evaluations have the same indices.
+    form_1_eval, indices_1 = evaluate(form_1, element_id, xi)
     form_2_eval, _ = evaluate(form_2, element_id, xi)
-    for c in eachindex(form_1_eval, form_2_eval)
-        for i in eachindex(form_1_eval[c], form_2_eval[c])
-            form_1_eval[c][i] = transformation(form_1_eval[c][i], form_2_eval[c][i])
-        end
+    for c in eachindex(form_1_eval, form_2_eval),
+        i in eachindex(form_1_eval[c], form_2_eval[c])
+
+        form_1_eval[c][i] = transformation(form_1_eval[c][i], form_2_eval[c][i])
     end
 
-    return form_1_eval, indices
+    return form_1_eval, indices_1
 end
