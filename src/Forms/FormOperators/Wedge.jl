@@ -174,7 +174,7 @@ function get_basis_form(
     form::Wedge{manifold_dim, form_rank, 1}
 ) where {manifold_dim, form_rank}
     form_1, form_2 = get_forms(form)
-    if get_expression_rank(form_1) == 1
+    if form_1 isa AbstractFormSpace
         return form_1
     end
 
