@@ -106,7 +106,29 @@ g = Forms.AnalyticalFormField(0, g_expression, geometry, "g");
 # \int_{\Omega} w_h \frac{\partial u_h}{\partial t} \mathrm{d}\mathbf{x} + \int_{\Omega} w_h (\mathbf{v} \cdot \nabla u_h) \mathrm{d}\mathbf{x} + D \int_{\Omega} \nabla w_h \cdot \nabla u_h \mathrm{d}\mathbf{x} = \int_{\Omega} w_h f \mathrm{d}\mathbf{x},\quad \forall w_h \in W_h.
 # ```
 # 
-# Let ``\phi_i(x,y),\ i = 1,\ldots,n`` form a basis for ``V_h``. Then we can write ``u_h(x,y,t) = \sum_{j=1}^n c_j(t) \phi_j(x,y)``. Since all ``w_h \in W_h`` are also linear combinations of the ``\phi_i``, the following ``n`` equations must be satisfied:
+# We now use the function spaces ``V_h``, ``S_h``, and ``W_h`` as spaces of discrete differential forms ``V_h^0``, ``S_h^0``, and ``W_h^0``, and write the weak form in terms of differential forms, since this is the language that Mantis uses. The ``0``-forms ``w_h^0 \in W_h^0`` are now test forms, ``u_h^0 \in S_h^0`` are trial forms, and ``f^0`` is the source/sink term. To represent the gradient of the test and trial functions, we can use the exterior derivative ``\mathrm{d}`` to obtain the ``1``-forms ``\mathrm{d}w_h^0`` and ``\mathrm{d}u_h^0``.
+# 
+# We also use that the ``L^2`` inner product between two differential ``k``-forms is defined as
+# ```math
+# (\alpha^k, \beta^k)_{L^2(\Omega)} = \int_{\Omega} \alpha^k \wedge \star \beta^k.
+# ```
+# 
+# In the convection term, we use the velocity field ``\mathbf{v}`` as a ``1``-form ``\mathbf{v}^1``, and use the following expression for the interior product with the ``k = 1``-form ``\mathrm{d}u_h^0`` in ``n=2`` dimensions: 
+# ```math
+# \mathbf{v} \cdot \nabla u_h^0\ \rightarrow\ \iota_{\mathbf{v}} \mathrm{d}u_h^0 = (-1)^{k(n-k)} \star (\star \mathrm{d}u_h^0 \wedge \mathbf{v}^1) = (-1)^{1(2-1)} \star (\star \mathrm{d}u_h^0 \wedge \mathbf{v}^1) = - \star (\star \mathrm{d}u_h^0 \wedge \mathbf{v}^1).
+# ```
+# 
+# The entire term can then be written as
+# ```math
+# \int_{\Omega} w_h (\mathbf{v} \cdot \nabla u_h) \mathrm{d}\mathbf{x}\ \rightarrow\ \int_{\Omega} w_h^0 \wedge \star (- \star (\star \mathrm{d}u_h^0 \wedge \mathbf{v}^1)) = - \int_{\Omega} w_h^0 \wedge \star \mathrm{d}u_h^0 \wedge \mathbf{v}^1.
+# ```
+# 
+# Thus, the weak form in terms of differential forms is
+# ```math
+# \int_{\Omega} w_h^0 \wedge \star \frac{\partial u_h^0}{\partial t} - \int_{\Omega} w_h^0 \wedge \star \mathrm{d}u_h^0 \wedge \mathbf{v}^1 + D \int_{\Omega} \mathrm{d}w_h^0 \wedge \star \mathrm{d}u_h^0 = \int_{\Omega} w_h^0 \wedge \star f^0,\quad \forall w_h^0 \in W_h^0.
+# ```
+# 
+# Now, let ``\phi_i(x,y),\ i = 1,\ldots,n`` form a basis for ``V_h^0``. Then we can write ``u_h^0 = \sum_{j=1}^n c_j(t) \phi_j(x,y)``. Since all ``w_h^0 \in W_h^0`` are also linear combinations of the ``\phi_i``, the following ``n`` equations must be satisfied:
 # ```math
 # \int_{\Omega} \phi_i \frac{\partial}{\partial t} (\sum_{j=1}^n c_j \phi_j) \mathrm{d}\mathbf{x} + \int_{\Omega} \phi_i (\mathbf{v} \cdot \nabla (\sum_{j=1}^n c_j \phi_j)) \mathrm{d}\mathbf{x} + D \int_{\Omega} \nabla \phi_i \cdot \nabla (\sum_{j=1}^n c_j \phi_j) \mathrm{d}\mathbf{x} = \int_{\Omega} \phi_i f \mathrm{d}\mathbf{x},\quad i = 1,\ldots,n
 # ```
@@ -128,37 +150,7 @@ g = Forms.AnalyticalFormField(0, g_expression, geometry, "g");
 # - ``\mathbf{K}_{ij} = \int_{\Omega} \phi_i (\mathbf{v} \cdot \nabla \phi_j) \mathrm{d}\mathbf{x} + D \int_{\Omega} \nabla \phi_i \cdot \nabla \phi_j \mathrm{d}\mathbf{x},``
 # - ``\mathbf{F}_i = \int_{\Omega} \phi_i f \mathrm{d}\mathbf{x},``
 # - ``\mathbf{F}_{ij}^b = \int_{\Omega} \phi_i (\mathbf{v} \cdot \nabla \phi_j) \mathrm{d}\mathbf{x} + D \int_{\Omega} \nabla \phi_i \cdot \nabla \phi_j \mathrm{d}\mathbf{x},``
-# - ``\mathbf{U}_j^b = u_j.``
-
-# ### Translation to differential forms
-
-# We now write the system of equations in terms of differential forms, since this is the language that Mantis uses. For the ``L^2`` inner product between two differential ``k``-forms, it holds that
-# ```math
-# (\alpha^k, \beta^k)_{L^2(\Omega)} = \int_{\Omega} \alpha^k \wedge \star \beta^k.
-# ```
-# Using the ``0``-forms ``w^0`` as test forms, ``u^0`` as trial forms, and ``f^0`` as the source/sink term, we can write
-# ```math
-# \int_{\Omega} \phi_i \phi_j \mathrm{d}\mathbf{x}\ \rightarrow\ \int_{\Omega} w^0 \wedge \star u^0,\quad \int_{\Omega} \phi_i f \mathrm{d}\mathbf{x}\ \rightarrow\ \int_{\Omega} w^0 \wedge \star f^0.
-# ```
-# To represent the gradient of the test and trial functions, we can use the exterior derivative ``\mathrm{d}`` to obtain the ``1``-forms ``\mathrm{d}w^0`` and ``\mathrm{d}u^0``:
-# ```math
-# \int_{\Omega} \nabla \phi_i \cdot \nabla \phi_j \mathrm{d}\mathbf{x}\ \rightarrow \ \int_{\Omega} \mathrm{d}w^0 \wedge \star \mathrm{d}u^0.
-# ```
-# 
-# In the convection term, we use the velocity field ``\mathbf{v}`` as a ``1``-form ``\mathbf{v}^1``, and use the following expression for the interior product with the ``k = 1``-form ``\mathrm{d}u^0`` in ``n=2`` dimensions: 
-# ```math
-# \mathbf{v} \cdot \nabla \phi_j\ \rightarrow\ \iota_{\mathbf{v}} \mathrm{d}u^0 = (-1)^{k(n-k)} \star (\star \mathrm{d}u^0 \wedge \mathbf{v}^1) = (-1)^{1(2-1)} \star (\star \mathrm{d}u^0 \wedge \mathbf{v}^1) = - \star (\star \mathrm{d}u^0 \wedge \mathbf{v}^1).
-# ```
-# The entire term can then be written as
-# ```math
-# \int_{\Omega} \phi_i (\mathbf{v} \cdot \nabla \phi_j) \mathrm{d}\mathbf{x}\ \rightarrow\ \int_{\Omega} w^0 \wedge \star (- \star (\star \mathrm{d}u^0 \wedge \mathbf{v}^1)) = - \int_{\Omega} w^0 \wedge \star \mathrm{d}u^0 \wedge \mathbf{v}^1.
-# ```
-# 
-# The system of equations can now be assembled with:
-# - ``\mathbf{M}_{ij} = \int_{\Omega} w^0 \wedge \star u^0,``
-# - ``\mathbf{K}_{ij} = - \int_{\Omega} w^0 \wedge \star \mathrm{d}u^0 \wedge \mathbf{v}^1 + D \int_{\Omega} \mathrm{d}w^0 \wedge \star \mathrm{d}u^0,``
-# - ``\mathbf{F}_i = \int_{\Omega} w^0 \wedge \star f^0,``
-# - ``\mathbf{F}_{ij}^b = - \int_{\Omega} w^0 \wedge \star \mathrm{d}u^0 \wedge \mathbf{v}^1 + D \int_{\Omega} \mathrm{d}w^0 \wedge \star \mathrm{d}u^0,``
+# - ``\mathbf{C}_j = c_j,``
 # - ``\mathbf{U}_j^b = u_j.``
 
 ## Function to assemble the system matrices
