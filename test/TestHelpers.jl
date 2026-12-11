@@ -63,4 +63,56 @@ function _expected(expected_dict, test_func; op=isequal)
     return all_passed
 end
 
-export expected
+"""
+    @compare iter f1 f2 [f3 ...] [op=isequal]
+
+Check `op(f1(i), fk(i))` for every `i` in `iter` and every `k ≥ 2`.
+
+Every failing index is reported to `stderr`, and the result is `true` only if all indices
+pass.
+
+# Examples
+```julia-repl
+julia> @compare 1:3 (i -> i) (i -> sqrt(i^2))
+true
+
+julia> @compare 1:3 (i -> i) (i -> i^2) (i -> Int(2*i/2))
+Error on index 2.
+  f1: 2
+  f2: 4
+  f3: 2
+Error on index 3.
+  f1: 3
+  f2: 9
+  f3: 3
+false
+```
+"""
+macro compare(args...)
+    return _forward_call(_compare, args)
+end
+
+function _compare(iter, fs...; op=isequal)
+    length(fs) >= 2 || throw(ArgumentError("@compare needs at least two functions"))
+    all_passed = true
+    for i in iter
+        vals = map(f -> f(i), fs)
+        # f1 is the reference, so it always counts as matching.
+        matches = (true, map(v -> op(vals[1], v), Base.tail(vals))...)
+        if !all(matches)
+            println(stderr, "$(COLOR_RED)Error on index $(i)$(COLOR_RESET).")
+            for (j, (v, match)) in enumerate(zip(vals, matches))
+                color = match ? COLOR_GREEN : COLOR_RED
+                println(stderr, "  f$(j): $(color)$(v)$(COLOR_RESET)")
+            end
+
+            # NOTE: We purposefully do not break the loop here to know all the failing
+            # indices.
+            all_passed = false
+        end
+    end
+
+    return all_passed
+end
+
+export expected, compare
