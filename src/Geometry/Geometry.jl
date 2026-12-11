@@ -12,6 +12,7 @@ import ..Points
 import ..GeneralHelpers
 using ..Hierarchical
 using ..TensorProducts
+using ..Mesh
 
 """
     AbstractGeometry{manifold_dim, image_dim, num_patches}

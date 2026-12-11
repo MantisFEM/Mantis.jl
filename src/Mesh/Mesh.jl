@@ -209,5 +209,6 @@ end
 
 # TopologyFunctionality
 include("./MeshTopology.jl")
+include("PatchTopology.jl")
 
 end
