@@ -1,7 +1,7 @@
 """
     TensorProductSpace{
-        manifold_dim, num_patches, num_spaces, TP, G, GP, D
-    } <: AbstractFESpace{manifold_dim, 1, num_patches}
+        manifold_dim, num_spaces, TP, G, GP, D
+    } <: AbstractFESpace{manifold_dim, 1}
 
 A structure representing  the tensor product of `num_spaces` factor spaces. The resulting
 tensor product has a `manifold_dim` equal to the sum of the factor spaces' manifold
@@ -18,8 +18,8 @@ space as the number of basis functions; the ids then refer to basis ids. See
     defined with respect to this.
 - `dof_partition::D`: See [`get_dof_partition`](@ref).
 """
-struct TensorProductSpace{manifold_dim, num_patches, num_spaces, TP, G, GP, D} <:
-       AbstractFESpace{manifold_dim, 1, num_patches}
+struct TensorProductSpace{manifold_dim, num_spaces, TP, G, GP, D} <:
+       AbstractFESpace{manifold_dim, 1}
     tensor_product::TP
     geometry::G
     parametric_geometry::GP
@@ -27,16 +27,10 @@ struct TensorProductSpace{manifold_dim, num_patches, num_spaces, TP, G, GP, D} <
 
     function TensorProductSpace(
         spaces::T,
-        geometry::Geometry.AbstractGeometry{manifold_dim_G, image_dim, num_patches_G},
-        parametric_geometry::Geometry.AbstractGeometry{
-            manifold_dim_G, manifold_dim_G, num_patches_G
-        },
+        geometry::Geometry.AbstractGeometry{manifold_dim_G, image_dim},
+        parametric_geometry::Geometry.AbstractGeometry{manifold_dim_G, manifold_dim_G},
     ) where {
-        manifold_dim_G,
-        image_dim,
-        num_patches_G,
-        num_spaces,
-        T <: NTuple{num_spaces, AbstractFESpace},
+        manifold_dim_G, image_dim, num_spaces, T <: NTuple{num_spaces, AbstractFESpace}
     }
         if !(all(s -> get_num_components(s) == 1, spaces))
             throw(
@@ -70,7 +64,7 @@ struct TensorProductSpace{manifold_dim, num_patches, num_spaces, TP, G, GP, D} <
             )
         end
 
-        if num_patches != num_patches_G
+        if num_patches != Geometry.get_num_patches(geometry)
             throw(
                 ArgumentError(
                     LazyString(
@@ -79,7 +73,7 @@ struct TensorProductSpace{manifold_dim, num_patches, num_spaces, TP, G, GP, D} <
                         "`geometry`, but got ",
                         num_patches,
                         "and ",
-                        num_patches_G,
+                        Geometry.get_num_patches(geometry),
                         ", resprectively.",
                     ),
                 ),
@@ -121,7 +115,6 @@ struct TensorProductSpace{manifold_dim, num_patches, num_spaces, TP, G, GP, D} <
 
         return new{
             manifold_dim,
-            num_patches,
             num_spaces,
             typeof(tensor_product),
             typeof(geometry),
@@ -234,14 +227,14 @@ end
 
 """
     get_num_spaces(
-        ::TensorProductSpace{manifold_dim, num_patches, num_spaces}
-    ) where {manifold_dim, num_patches, num_spaces}
+        ::TensorProductSpace{manifold_dim, num_spaces}
+    ) where {manifold_dim, num_spaces}
 
 Returns the number of factor spaces in a given `TensorProductSpace`.
 """
 function get_num_spaces(
-    ::TensorProductSpace{manifold_dim, num_patches, num_spaces}
-) where {manifold_dim, num_patches, num_spaces}
+    ::TensorProductSpace{manifold_dim, num_spaces}
+) where {manifold_dim, num_spaces}
     return num_spaces
 end
 

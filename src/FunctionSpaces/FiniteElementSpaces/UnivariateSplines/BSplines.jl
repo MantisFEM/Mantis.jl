@@ -1,6 +1,6 @@
 # issue(blocking): docstring out of date
 """
-    BSplineSpace{F, G, GP, TM, TE, TI, D} <: AbstractFESpace{1, 1, 1}
+    BSplineSpace{F, G, GP, TM, TE, TI, D} <: AbstractFESpace{1, 1}
 
 Univariate (general) B-Spline function space defined on a `knot_vector::KnotVector`, with
 given `polynomial_degree` and `regularity` per breakpoint.
@@ -21,7 +21,7 @@ to be polynomials; they are just named `polynomials` for convention.
     boundary, 2 interior, 3 right boundary), and the inner Vector will contain the global
     basis indices.
 """
-struct BSplineSpace{F, G, NT, TE, TI, D} <: AbstractFESpace{1, 1, 1}
+struct BSplineSpace{F, G, NT, TE, TI, D} <: AbstractFESpace{1, 1}
     geometry::G
     knot_vector::KnotVector{NT}
     polynomials::F
@@ -38,8 +38,8 @@ struct BSplineSpace{F, G, NT, TE, TI, D} <: AbstractFESpace{1, 1, 1}
     ) where {
         image_dim,
         F <: AbstractCanonicalSpace,
-        G <: Geometry.AbstractGeometry{1, image_dim, 1},
-        GP <: Geometry.CartesianGeometry{1, 1},
+        G <: Geometry.AbstractGeometry{1, image_dim},
+        GP <: Geometry.CartesianGeometry{1},
     }
         polynomial_degree = get_polynomial_degree(polynomials)
         if polynomial_degree < 0
@@ -150,14 +150,14 @@ end
 # General constructor, given only 1 CartesianGeometry, which is used as both parametric and
 # physical geometry.
 function BSplineSpace(
-    geometry::Geometry.CartesianGeometry{1, 1},
+    geometry::Geometry.CartesianGeometry{1},
     polynomials::AbstractCanonicalSpace,
     regularity::Vector{Int},
 )
     return BSplineSpace(geometry, geometry, polynomials, regularity)
 end
 function BSplineSpace(
-    geometry::Geometry.CartesianGeometry{1, 1},
+    geometry::Geometry.CartesianGeometry{1},
     mapping::Geometry.AbstractMapping{1, image_dim},
     polynomials::AbstractCanonicalSpace,
     regularity::Vector{Int},
@@ -167,16 +167,14 @@ function BSplineSpace(
 end
 # Given polynomial degree and regularity vector, assume the polynomial is Bernstein.
 function BSplineSpace(
-    geometry::Geometry.CartesianGeometry{1, 1},
-    polynomial_degree::Int,
-    regularity::Vector{Int},
+    geometry::Geometry.CartesianGeometry{1}, polynomial_degree::Int, regularity::Vector{Int}
 )
     return BSplineSpace(geometry, geometry, Bernstein(polynomial_degree), regularity)
 end
 # Given polynomial degree and regularity value, assume the polynomial is Bernstein and the
 # regularity is the same everywhere except at the endpoints (open knot vector).
 function BSplineSpace(
-    geometry::Geometry.CartesianGeometry{1, 1}, polynomial_degree::Int, regularity::Int
+    geometry::Geometry.CartesianGeometry{1}, polynomial_degree::Int, regularity::Int
 )
     breakpoints = Geometry.get_breakpoints_per_dim(geometry)
     num_breakpoints = length(breakpoints)
@@ -184,7 +182,7 @@ function BSplineSpace(
     return BSplineSpace(geometry, geometry, Bernstein(polynomial_degree), regularity)
 end
 function BSplineSpace(
-    geometry::Geometry.CartesianGeometry{1, 1},
+    geometry::Geometry.CartesianGeometry{1},
     mapping::Geometry.AbstractMapping{1, image_dim},
     polynomial_degree::Int,
     regularity::Int,
@@ -200,7 +198,7 @@ end
 
 # Given a polynomial and regularity vector, assume the polynomial is Bernstein.
 function BSplineSpace(
-    geometry::Geometry.CartesianGeometry{1, 1},
+    geometry::Geometry.CartesianGeometry{1},
     polynomials::AbstractCanonicalSpace,
     regularity::Int,
 )

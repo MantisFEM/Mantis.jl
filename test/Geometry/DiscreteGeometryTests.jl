@@ -48,7 +48,7 @@ approx_scalar(a, b) = isapprox(a, b; atol=1e-14, rtol=1e-14)
     @test Geometry.get_global_element_id(geometry, 1, 1) == 1
     @test Geometry.get_num_elements(geometry) == 4
     @test Geometry.get_num_elements(geometry, 1) == 4
-    @test Geometry.get_num_elements_per_patch(geometry) == (4,)
+    @test Geometry.get_num_elements_per_patch(geometry) == [4]
     @test Geometry.get_element_measure(geometry, 1) == 1.0
     @test Geometry.get_element_lengths(geometry, 1) == (1.0, 1.0)
     @test Geometry.get_element_vertices(geometry, 1) == ((0.0, 1.0), (0.0, 1.0))
@@ -207,7 +207,7 @@ end
     @test Geometry.get_global_element_id(geometry, 1, 1) == 1
     @test Geometry.get_num_elements(geometry) == 4
     @test Geometry.get_num_elements(geometry, 1) == 4
-    @test Geometry.get_num_elements_per_patch(geometry) == (4,)
+    @test Geometry.get_num_elements_per_patch(geometry) == [4]
     @test Geometry.get_element_measure(geometry, 1) == 1.0
     @test Geometry.get_element_lengths(geometry, 1) == (1.0, 1.0)
     @test Geometry.get_element_vertices(geometry, 1) == ((0.0, 1.0), (0.0, 1.0))
@@ -359,7 +359,7 @@ end
     @test Geometry.get_global_element_id(geometry, 1, 1) == 1
     @test Geometry.get_num_elements(geometry) == 4
     @test Geometry.get_num_elements(geometry, 1) == 4
-    @test Geometry.get_num_elements_per_patch(geometry) == (4,)
+    @test Geometry.get_num_elements_per_patch(geometry) == [4]
     @test Geometry.get_element_measure(geometry, 1) == 1.0
     @test Geometry.get_element_lengths(geometry, 1) == (1.0,)
     @test Geometry.get_element_vertices(geometry, 1) == ((0.0, 1.0),)
@@ -453,7 +453,7 @@ end
     @test Geometry.get_global_element_id(geometry, 1, 1) == 1
     @test Geometry.get_num_elements(geometry) == 4
     @test Geometry.get_num_elements(geometry, 1) == 4
-    @test Geometry.get_num_elements_per_patch(geometry) == (4,)
+    @test Geometry.get_num_elements_per_patch(geometry) == [4]
     @test Geometry.get_element_measure(geometry, 1) == 1.0
     @test Geometry.get_element_lengths(geometry, 1) == (1.0, 1.0)
     @test Geometry.get_element_vertices(geometry, 1) == ((0.0, 1.0), (0.0, 1.0))
@@ -799,7 +799,7 @@ end
     @test Geometry.get_global_element_id(geometry, 1, 1) == 1
     @test Geometry.get_num_elements(geometry) == 1
     @test Geometry.get_num_elements(geometry, 1) == 1
-    @test Geometry.get_num_elements_per_patch(geometry) == (1,)
+    @test Geometry.get_num_elements_per_patch(geometry) == [1]
     @test Geometry.get_element_measure(geometry, 1) == 1.0
     @test Geometry.get_element_lengths(geometry, 1) == (1.0, 1.0)
     @test Geometry.get_element_vertices(geometry, 1) == ((0.0, 1.0), (0.0, 1.0))
@@ -955,7 +955,7 @@ end
     @test Geometry.get_global_element_id(geometry, 1, 1) == 1
     @test Geometry.get_num_elements(geometry) == 4
     @test Geometry.get_num_elements(geometry, 1) == 1
-    @test Geometry.get_num_elements_per_patch(geometry) == (1, 1, 1, 1)
+    @test Geometry.get_num_elements_per_patch(geometry) == [1, 1, 1, 1]
     @test Geometry.get_element_measure(geometry, 1) == 1.0
     @test Geometry.get_element_lengths(geometry, 1) == (1.0, 1.0)
     @test Geometry.get_element_vertices(geometry, 1) == ((0.0, 1.0), (0.0, 1.0))
@@ -1284,7 +1284,7 @@ end
     @test Geometry.get_global_element_id(geometry, 1, 1) == 1
     @test Geometry.get_num_elements(geometry) == 4
     @test Geometry.get_num_elements(geometry, 1) == 1
-    @test Geometry.get_num_elements_per_patch(geometry) == (1, 1, 1, 1)
+    @test Geometry.get_num_elements_per_patch(geometry) == [1, 1, 1, 1]
     @test Geometry.get_element_measure(geometry, 1) == 1.0
     @test Geometry.get_element_lengths(geometry, 1) == (1.0, 1.0)
     @test Geometry.get_element_vertices(geometry, 1) == ((0.0, 1.0), (0.0, 1.0))

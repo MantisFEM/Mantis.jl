@@ -8,7 +8,7 @@
 # glued, is decided by the space constructors.
 
 """
-    DofNumbering{num_patches}
+    DofNumbering
 
 Mutable bookkeeping state used while numbering the global dofs of a multi-patch space.
 
@@ -19,16 +19,16 @@ Mutable bookkeeping state used while numbering the global dofs of a multi-patch 
 - `global_to_local`: maps a global dof to a `patch_id => local_dof` dictionary.
 - `local_to_global`: maps `(patch_id, local_dof)` to the global dof.
 """
-mutable struct DofNumbering{num_patches}
+mutable struct DofNumbering
     num_dofs::Int
-    dof_partition::NTuple{num_patches, Vector{Vector{Int}}}
+    dof_partition::Vector{Vector{Vector{Int}}}
     global_to_local::Dict{Int, Dict{Int, Int}}
     local_to_global::Dict{Tuple{Int, Int}, Int}
 end
 
-function DofNumbering(::Val{num_patches}, num_divisions::Int) where {num_patches}
-    dof_partition = ntuple(_ -> [Int[] for _ in 1:num_divisions], Val(num_patches))
-    return DofNumbering{num_patches}(
+function DofNumbering(num_patches::Int, num_divisions::Int)
+    dof_partition = [[Int[] for _ in 1:num_divisions] for _ in 1:num_patches]
+    return DofNumbering(
         0, dof_partition, Dict{Int, Dict{Int, Int}}(), Dict{Tuple{Int, Int}, Int}()
     )
 end
@@ -438,10 +438,8 @@ end
 ############################################################################################
 #                                         C0 space                                         #
 ############################################################################################
-# praise: great work on this one!
 """
-    C0Space{manifold_dim, num_patches, T, G, GP, TE, TI, TJ} <:
-       AbstractFESpace{manifold_dim, 1, num_patches}
+    C0Space{manifold_dim, T, G, GP, TE, TI, TJ} <: AbstractFESpace{manifold_dim, 1}
 
 Unstructured multi-patch space of continuous (C0) functions (across the patch interfaces)
 built from single-patch spaces `function_spaces` on the patches of the `geometry`. The
@@ -450,7 +448,7 @@ interfaces (edges, faces, vertices) must have matching dofs.
 
 # Constructors
 - `C0Space(
-        function_spaces::T,
+        function_spaces::Vector{T},
         geometry::G,
         parametric_geometry::GP=Geometry.UnstructuredGeometry(
             map(get_parametric_geometry, function_spaces), Geometry.get_topology(geometry)
@@ -458,9 +456,8 @@ interfaces (edges, faces, vertices) must have matching dofs.
     ) where {
         manifold_dim,
         image_dim,
-        num_patches,
-        T <: NTuple{num_patches, AbstractFESpace{manifold_dim, 1, 1}},
-        G <: Geometry.AbstractGeometry{manifold_dim, image_dim, num_patches},
+        T <: AbstractFESpace{manifold_dim, 1},
+        G <: Geometry.AbstractGeometry{manifold_dim, image_dim},
         GP <: Geometry.AbstractGeometry,
     }`: General constructor. Takes care of numbering the dofs on unstructured patch layouts
         type: account -> accounts
@@ -472,7 +469,7 @@ interfaces (edges, faces, vertices) must have matching dofs.
 - `geometry::G`: The physical geometry.
 - `parametric_geometry::GP`: The parametric geometry on which the space is constructed.
 - `extraction_op::ExtractionOperator{1, TE, TI, TJ}`: The [`ExtractionOperator`](@ref).
-- `dof_partition::NTuple{num_patches, Vector{Vector{Int}}}`: The dof partition.
+- `dof_partition::Vector{Vector{Vector{Int}}}`: The dof partition.
 - `global_to_local_dof_dict::Dict{Int, Dict{Int, Int}}`: Mapping to convert a global dof to
     a local dof, with the Dict{Int, Int} storing the patch_id to local dof mapping.
 - `local_to_global_dof_dict::Dict{Tuple{Int, Int}, Int}`: Mapping to convert a local dof (a
@@ -480,25 +477,24 @@ interfaces (edges, faces, vertices) must have matching dofs.
 
 # Type parameters
 issue(blocking): missing `T`
-- `manifold_dim, num_patches`: See [`AbstractFESpace`](@ref) for the details.
+- `manifold_dim`: See [`AbstractFESpace`](@ref) for the details.
+- `T`: Type of the patch spaces. Is a subtype of [`AbstractFESpace`](@ref).
 - `G`, `GP`: Geometry types (see [`Geometry.AbstractGeometry`](@ref)) for the physical and
-    (typo: parameteric -> parametric)
-    parameteric geometries.
+    parametric geometries.
 - `TE`, `TI`, `TJ`: Type parameters of the stored [`ExtractionOperator`](@ref).
 """
-struct C0Space{manifold_dim, num_patches, T, G, GP, TE, TI, TJ} <:
-       AbstractFESpace{manifold_dim, 1, num_patches}
-    function_spaces::T
+struct C0Space{manifold_dim, T, G, GP, TE, TI, TJ} <: AbstractFESpace{manifold_dim, 1}
+    function_spaces::Vector{T}
     geometry::G
     parametric_geometry::GP
     extraction_op::ExtractionOperator{1, TE, TI, TJ}
-    dof_partition::NTuple{num_patches, Vector{Vector{Int}}}
+    dof_partition::Vector{Vector{Vector{Int}}}
     global_to_local_dof_dict::Dict{Int, Dict{Int, Int}}
     local_to_global_dof_dict::Dict{Tuple{Int, Int}, Int}
 end
 
 function C0Space(
-    function_spaces::T,
+    function_spaces::Vector{T},
     geometry::G,
     parametric_geometry::GP=Geometry.UnstructuredGeometry(
         map(get_parametric_geometry, function_spaces), Geometry.get_topology(geometry)
@@ -506,16 +502,16 @@ function C0Space(
 ) where {
     manifold_dim,
     image_dim,
-    num_patches,
-    T <: NTuple{num_patches, AbstractFESpace{manifold_dim, 1, 1}},
-    G <: Geometry.AbstractGeometry{manifold_dim, image_dim, num_patches},
+    T <: AbstractFESpace{manifold_dim, 1},
+    G <: Geometry.AbstractGeometry{manifold_dim, image_dim},
     GP <: Geometry.AbstractGeometry,
 }
     # suggestion(blocking): we should check that the number of elements of the function
     # spaces and geometries match for each patch
     topology = Geometry.get_topology(geometry)
     topological_patch = Topology.get_topological_patch(topology)
-    numbering = DofNumbering(Val(num_patches), 3^manifold_dim)
+    num_patches = Geometry.get_num_patches(geometry)
+    numbering = DofNumbering(num_patches, 3^manifold_dim)
 
     # Step 1: interior dofs. Never shared.
     number_interior_dofs!(numbering, function_spaces, topology)
@@ -540,7 +536,7 @@ function C0Space(
 
     E = build_global_extraction_operator(function_spaces, numbering)
 
-    return C0Space{manifold_dim, num_patches, T, G, GP, get_EIJ_types(E)...}(
+    return C0Space{manifold_dim, T, G, GP, get_EIJ_types(E)...}(
         function_spaces,
         geometry,
         parametric_geometry,

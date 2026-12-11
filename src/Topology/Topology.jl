@@ -79,10 +79,9 @@ abstract type AbstractTensorProductPatch{manifold_dim, num_patch_vertices} <:
               AbstractPatch{manifold_dim, num_patch_vertices} end
 
 """
-    AbstractTopology{manifold_dim, num_patches, PT <: AbstractPatch{manifold_dim}}
+    AbstractTopology{manifold_dim, PT <: AbstractPatch{manifold_dim}}
 
-Topology of an unstructured collection of `num_patches` patches (of equal shape) forming a
-mesh.
+Topology of an unstructured collection of patches (of equal shape) forming a mesh.
 
 The geometric objects present depend on the manifold dimension `manifold_dim`:
 - 1D: vertices, lines (patches);
@@ -95,7 +94,7 @@ The connectivity relation or incidence relation between objects of dimensions `n
 can be accessed using indexing as `topology[n + 1, m + 1]` (with `topology` an instance of
 (some concrete subtype of) `AbstractTopology`).
 """
-abstract type AbstractTopology{manifold_dim, num_patches, PT <: AbstractPatch{manifold_dim}} end
+abstract type AbstractTopology{manifold_dim, PT <: AbstractPatch{manifold_dim}} end
 
 ############################################################################################
 #                                         Getters                                          #
@@ -118,15 +117,11 @@ function get_incidence_relations_dim(::AbstractTopology{manifold_dim}) where {ma
     return manifold_dim + 1
 end
 
-function get_num_patches(
-    ::AbstractTopology{manifold_dim, num_patches}
-) where {manifold_dim, num_patches}
-    return num_patches
+function get_num_patches(topology::AbstractTopology{manifold_dim}) where {manifold_dim}
+    return size(topology, manifold_dim + 1)
 end
 
-function get_patch_type(
-    ::AbstractTopology{manifold_dim, num_patches, PT}
-) where {manifold_dim, num_patches, PT}
+function get_patch_type(::AbstractTopology{manifold_dim, PT}) where {manifold_dim, PT}
     return PT
 end
 

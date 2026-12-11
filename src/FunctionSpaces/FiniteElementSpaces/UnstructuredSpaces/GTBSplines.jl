@@ -1,21 +1,21 @@
 """
-    GTBSplineSpace{num_patches, T, G, GP, TE, TI} <: AbstractFESpace{1, 1, num_patches}
+    GTBSplineSpace{T, G, GP, TE, TI} <: AbstractFESpace{1, 1}
 
 Constructs a GTBSplineSpace from a tuple of NURBS or B-spline spaces and a vector of
 regularity conditions. Periodic spaces are a special case of GTBSplines for
 `num_patches = 1` and `regularity = [r]` with `r > -1`; see [Hiemstra2020](@cite).
 
 # Fields
-- `patch_spaces::NTuple{num_patches, T}`: A tuple of `num_patches` NURBS or B-spline spaces.
-- `extraction_op::ExtractionOperator{1, 1, 1, TE, TI}`: The extraction operator for the
-    GTBSpline space.
+- `patch_spaces::Vector{T}`: A vector of NURBS or B-spline spaces, one per patch.
+- `extraction_op::ExtractionOperator{1, TE, TI}`: The extraction operator for the GTBSpline 
+    space.
 - `dof_partition::Vector{Vector{Vector{Int}}}`: A vector of vectors of vectors of integers
     representing the degree of freedom partitioning.
 - `regularity::Vector{Int}`: A vector of regularity conditions at the interfaces between
     the spaces.
 
 # Arguments for constructor
-- `patch_spaces::NTuple{num_patches, T}`: A tuple of `num_patches` NURBS or B-spline spaces.
+- `patch_spaces::Vector{T}`: A vector of NURBS or B-spline spaces, one per patch.
 - `regularity::Vector{Int}`: A vector of regularity conditions at the interfaces between
     the spaces.
 - `num_dofs_left::Int`: The number of degrees of freedom at the left boundary. Default is
@@ -29,8 +29,8 @@ regularity conditions. Periodic spaces are a special case of GTBSplines for
 - `ArgumentError`: If the minimal polynomial degree of any pair of adjacent spaces is less
     than the corresponding regularity condition.
 """
-struct GTBSplineSpace{num_patches, T, G, GP, TE, TI} <: AbstractFESpace{1, 1, num_patches}
-    patch_spaces::T
+struct GTBSplineSpace{T, G, GP, TE, TI} <: AbstractFESpace{1, 1}
+    patch_spaces::Vector{T}
     geometry::G
     parametric_geometry::GP
     extraction_op::ExtractionOperator{1, 1, 1, TE, TI}
@@ -41,16 +41,24 @@ struct GTBSplineSpace{num_patches, T, G, GP, TE, TI} <: AbstractFESpace{1, 1, nu
     gtb_spline_to_b_spline_map::Vector{AbstractVector{Int}}
 
     function GTBSplineSpace(
-        patch_spaces::T,
+        patch_spaces::Tuple,
         regularity::Vector{Int},
         num_dofs_left::Int=-1,
         num_dofs_right::Int=-1,
-    ) where {
-        num_patches, S <: Union{BSplineSpace, RationalFESpace}, T <: NTuple{num_patches, S}
-    }
+    )
+        return GTBSplineSpace([patch_spaces...], regularity, num_dofs_left, num_dofs_right)
+    end
+
+    function GTBSplineSpace(
+        patch_spaces::Vector{T},
+        regularity::Vector{Int},
+        num_dofs_left::Int=-1,
+        num_dofs_right::Int=-1,
+    ) where {T <: Union{BSplineSpace, RationalFESpace}}
         # Create the multi-patch geometry from the geometries of the given spaces. Each of
         # those geometries is restricted to have only one patch.
         patch_geometries = map(get_geometry, patch_spaces)
+        num_patches = length(patch_spaces)
         # The patches form a periodic chain: patch i meets patch i + 1, and the last meets
         # the first. An interface is opened up by a regularity of -1, not by the topology.
         # question: for num_patches = 1, won't this create a self-looping single patch? Can
@@ -174,11 +182,7 @@ struct GTBSplineSpace{num_patches, T, G, GP, TE, TI} <: AbstractFESpace{1, 1, nu
         end
 
         return new{
-            num_patches,
-            T,
-            typeof(geometry),
-            typeof(parametric_geometry),
-            get_EI_types(extraction_op)...,
+            T, typeof(geometry), typeof(parametric_geometry), get_EI_types(extraction_op)...
         }(
             patch_spaces,
             geometry,
@@ -193,12 +197,11 @@ struct GTBSplineSpace{num_patches, T, G, GP, TE, TI} <: AbstractFESpace{1, 1, nu
     end
 end
 
-function get_num_local_basis_per_patch(
-    space::GTBSplineSpace{num_patches}
-) where {num_patches}
-    return ntuple(num_patches) do i
-        return get_num_basis(get_patch_spaces(space)[i])
-    end
+function get_num_local_basis_per_patch(space::GTBSplineSpace)
+    return [
+        get_num_basis(get_patch_spaces(space)[patch_id]) for
+        patch_id in get_num_patches(space)
+    ]
 end
 
 function get_element_lengths(space::GTBSplineSpace, element_id::Int)
@@ -227,10 +230,11 @@ function get_max_local_dim(space::GTBSplineSpace)
     return maximum(get_max_local_dim.(get_patch_spaces(space)))
 end
 
-function get_derivative_space(space::GTBSplineSpace{num_patches}) where {num_patches}
-    patch_spaces_der = ntuple(num_patches) do i
-        return get_derivative_space(get_patch_spaces(space)[i])
-    end
+function get_derivative_space(space::GTBSplineSpace)
+    patch_spaces_der = [
+        get_derivative_space(get_patch_spaces(space)[patch_id]) for
+        patch_id in 1:get_num_patches(space)
+    ]
     regularity_der = space.regularity .- 1
     regularity_der = [max(r, -1) for r in regularity_der]
 

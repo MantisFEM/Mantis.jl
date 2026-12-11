@@ -277,8 +277,9 @@ B-spline basis functions.
     coefficients. See [`ExtractionOperator`](@ref) for the details.
 """
 function extract_gtbspline_to_bspline(
-    spline_spaces::NTuple{m, F}, regularity::Vector{Int}
-) where {m, F <: Union{BSplineSpace, RationalFESpace}}
+    spline_spaces::Vector{F}, regularity::Vector{Int}
+) where {F <: Union{BSplineSpace, RationalFESpace}}
+    m = length(spline_spaces)
     # Construct cumulative sum of all B-spline dimensions
     spl_dims = zeros(Int, m + 1)
     for i in 2:(m + 1)

@@ -112,13 +112,13 @@ function hessian(
     ]
 end
 
-struct MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map} <:
-       AbstractGeometry{manifold_dim, image_dim, num_patches}
-    topology::Topology.MeshTopology{manifold_dim, num_patches, PT}
+struct MappedGeometry{manifold_dim, image_dim, PT, G, Map} <:
+       AbstractGeometry{manifold_dim, image_dim}
+    topology::Topology.MeshTopology{manifold_dim, PT}
     geometry::G
     mapping::Map
     num_elements::Int
-    num_elements_per_patch::NTuple{num_patches, Int}
+    num_elements_per_patch::Vector{Int}
 
     # Constructor for multiple mappings, one per patch, with each base geometry being a
     # different object for each patch.
@@ -130,18 +130,20 @@ struct MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map} <:
         image_dim,
         num_patches,
         PT,
-        G <: NTuple{num_patches, AbstractGeometry{manifold_dim, image_dim_base, 1}},
+        G <: NTuple{num_patches, AbstractGeometry{manifold_dim, image_dim_base}},
         M <: NTuple{num_patches, AbstractMapping{manifold_dim, image_dim}},
-        # issue(non-blocking): this accepts any `AbstractTopology`, but the field is a
-        # `MeshTopology`, so other topologies fail with a somewhat opaque error on `new`
-        T <: Topology.AbstractTopology{manifold_dim, num_patches, PT},
+        T <: Topology.MeshTopology{manifold_dim, PT},
     }
-        num_elements_per_patch = ntuple(num_patches) do geo_i
-            return get_num_elements(geometry[geo_i])
+        num_elements = 0
+        num_elements_per_patch = Vector{Int}(undef, num_patches)
+        for patch_id in 1:num_patches
+            ne = get_num_elements(geometry[patch_id])
+            num_elements_per_patch[patch_id] = ne
+            num_elements += ne
         end
 
-        return new{manifold_dim, image_dim, num_patches, PT, G, M}(
-            topology, geometry, mapping, sum(num_elements_per_patch), num_elements_per_patch
+        return new{manifold_dim, image_dim, PT, G, M}(
+            topology, geometry, mapping, num_elements, num_elements_per_patch
         )
     end
 
@@ -156,12 +158,12 @@ struct MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map} <:
         image_dim_base,
         image_dim,
         num_patches,
-        num_patches_G,
         PT,
-        G <: AbstractGeometry{manifold_dim, image_dim_base, num_patches_G},
+        G <: AbstractGeometry{manifold_dim, image_dim_base},
         M <: NTuple{num_patches, AbstractMapping{manifold_dim, image_dim}},
-        T <: Topology.AbstractTopology{manifold_dim, num_patches, PT},
+        T <: Topology.AbstractTopology{manifold_dim, PT},
     }
+        num_patches_G = get_num_patches(geometry)
         if !(num_patches_G == 1 || num_patches_G == num_patches)
             throw(
                 ArgumentError(
@@ -178,14 +180,12 @@ struct MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map} <:
         end
 
         if num_patches_G == 1
-            num_elements_per_patch = ntuple(num_patches) do i
-                return get_num_elements(geometry)
-            end
+            num_elements_per_patch = [get_num_elements(geometry) for _ in 1:num_patches]
         else
             num_elements_per_patch = get_num_elements_per_patch(geometry)
         end
 
-        return new{manifold_dim, image_dim, num_patches, PT, G, M}(
+        return new{manifold_dim, image_dim, PT, G, M}(
             topology, geometry, mapping, sum(num_elements_per_patch), num_elements_per_patch
         )
     end
@@ -199,15 +199,13 @@ struct MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map} <:
         image_dim,
         num_patches,
         PT,
-        G <: NTuple{num_patches, AbstractGeometry{manifold_dim, image_dim_base, 1}},
+        G <: NTuple{num_patches, AbstractGeometry{manifold_dim, image_dim_base}},
         Map <: AbstractMapping{manifold_dim, image_dim},
-        T <: Topology.AbstractTopology{manifold_dim, num_patches, PT},
+        T <: Topology.AbstractTopology{manifold_dim, PT},
     }
-        num_elements_per_patch = ntuple(num_patches) do geo_i
-            return get_num_elements(geometry[geo_i])
-        end
+        num_elements_per_patch = [map(get_num_elements, geometry)...]
 
-        return new{manifold_dim, image_dim, num_patches, PT, G, Map}(
+        return new{manifold_dim, image_dim, PT, G, Map}(
             topology, geometry, mapping, sum(num_elements_per_patch), num_elements_per_patch
         )
     end
@@ -219,17 +217,16 @@ struct MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map} <:
         manifold_dim,
         image_dim_base,
         image_dim,
-        G <: AbstractGeometry{manifold_dim, image_dim_base, 1},
+        G <: AbstractGeometry{manifold_dim, image_dim_base},
         Map <: AbstractMapping{manifold_dim, image_dim},
     }
         num_elements_per_patch = get_num_elements_per_patch(geometry)
 
-        # typo: inherent -> inherit
-        # Since this is a single-patch case, we can inherent the topology from the base.
+        # Since this is a single-patch case, we can inherit the topology from the base.
         topology = get_topology(geometry)
         PT = typeof(Topology.get_topological_patch(topology))
 
-        return new{manifold_dim, image_dim, 1, PT, G, Map}(
+        return new{manifold_dim, image_dim, PT, G, Map}(
             topology, geometry, mapping, sum(num_elements_per_patch), num_elements_per_patch
         )
     end
@@ -241,22 +238,20 @@ end
 # `G <: Tuple ? promote_type(map(eltype, fieldtypes(G))...) : eltype(G)` should work, but is
 # not ideal :/ What do you think?
 function Base.eltype(
-    ::Type{MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map}}
-) where {manifold_dim, image_dim, num_patches, PT, G, Map}
+    ::Type{MappedGeometry{manifold_dim, image_dim, PT, G, Map}}
+) where {manifold_dim, image_dim, PT, G, Map}
     return eltype(G)
 end
 
 # Get properties.
 function get_base_geometry(
-    geometry::MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map},
-    patch_id::Int=1,
-) where {manifold_dim, image_dim, num_patches, PT, G <: AbstractGeometry, Map}
+    geometry::MappedGeometry{manifold_dim, image_dim, PT, G, Map}, patch_id::Int=1
+) where {manifold_dim, image_dim, PT, G <: AbstractGeometry, Map}
     return geometry.geometry
 end
 
 function get_base_geometry(
-    geometry::MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map},
-    patch_id::Int=1,
+    geometry::MappedGeometry{manifold_dim, image_dim, PT, G, Map}, patch_id::Int=1
 ) where {
     manifold_dim,
     image_dim,
@@ -271,15 +266,13 @@ end
 # nitpick: `get_mapping` dispatches on the concrete `Mapping`, while the constructors accept
 # any `AbstractMapping`.
 function get_mapping(
-    geometry::MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map},
-    patch_id::Int=1,
-) where {manifold_dim, image_dim, num_patches, PT, G, Map <: Mapping}
+    geometry::MappedGeometry{manifold_dim, image_dim, PT, G, Map}, patch_id::Int=1
+) where {manifold_dim, image_dim, PT, G, Map <: Mapping}
     return geometry.mapping
 end
 
 function get_mapping(
-    geometry::MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map},
-    patch_id::Int=1,
+    geometry::MappedGeometry{manifold_dim, image_dim, PT, G, Map}, patch_id::Int=1
 ) where {manifold_dim, image_dim, num_patches, PT, G, Map <: NTuple{num_patches, Mapping}}
     return geometry.mapping[patch_id]
 end
@@ -287,7 +280,7 @@ end
 """
     get_base_patch_and_element_id(geometry::MappedGeometry, element_id::Int)
     get_base_patch_and_element_id(
-        geometry::MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map},
+        geometry::MappedGeometry{manifold_dim, image_dim, PT, G, Map},
         element_id::Int,
     ) where {
         manifold_dim,
@@ -308,19 +301,14 @@ function get_base_patch_and_element_id(geometry::MappedGeometry, element_id::Int
     # element id to be able to evaluate the base geometry.
     return get_patch_and_local_element_id(geometry, element_id)
 end
-# issue(non-blocking, pre-existing): the `where` clause reuses the mapped `image_dim` for
-# the base geometry, so a multi-patch base with a different image dimension (e.g. 2D -> 3D)
-# falls back to the default method above. That one passes a local element id where the base
-# expects a global one. Maybe we should use a separate `image_dim_base`?
 function get_base_patch_and_element_id(
-    geometry::MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map},
-    element_id::Int,
+    geometry::MappedGeometry{manifold_dim, image_dim, PT, G, Map}, element_id::Int
 ) where {
     manifold_dim,
     image_dim,
-    num_patches,
     PT,
-    G <: AbstractGeometry{manifold_dim, image_dim, num_patches},
+    image_dim_base,
+    G <: AbstractGeometry{manifold_dim, image_dim_base},
     Map,
 }
     # In this case, the base geometry is itself a multi-patch geometry with as many patches
@@ -341,13 +329,13 @@ Compute the global `element_id` of the element on patch `patch_id` on which the 
 `local_vertex_id` is located.
 """
 function get_elements(
-    geometry::MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map},
+    geometry::MappedGeometry{manifold_dim, image_dim, PT, G, Map},
     patch_id::Int,
     local_object_id::Int,
     geometric_dim::Int,
     rotation::Int=0,
     orientation::Int=1,
-) where {manifold_dim, image_dim, num_patches, PT, G <: AbstractGeometry, Map}
+) where {manifold_dim, image_dim, PT, G <: AbstractGeometry, Map}
     # issue(blocking): `rotation` and `orientation` are never passed on to the base
     # geometry, so this could lead to issues, right? Same in the method below.
     if get_num_patches(get_base_geometry(geometry)) > 1
@@ -372,7 +360,7 @@ function get_elements(
 end
 # nitpick: no line break :(
 function get_elements(
-    geometry::MappedGeometry{manifold_dim, image_dim, num_patches, PT, G, Map},
+    geometry::MappedGeometry{manifold_dim, image_dim, PT, G, Map},
     patch_id::Int,
     local_object_id::Int,
     geometric_dim::Int,
@@ -416,10 +404,10 @@ end
 
 # Evaluations and derivatives.
 function evaluate(
-    geometry::MappedGeometry{manifold_dim, image_dim, num_patches},
+    geometry::MappedGeometry{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches}
+) where {manifold_dim}
     base_patch_id, base_element_id = get_base_patch_and_element_id(geometry, element_id)
     x = evaluate(get_base_geometry(geometry, base_patch_id), base_element_id, xi)
     x_mapped = evaluate(get_mapping(geometry, base_patch_id), x)
@@ -428,10 +416,10 @@ function evaluate(
 end
 
 function jacobian(
-    geometry::MappedGeometry{manifold_dim, image_dim, num_patches},
+    geometry::MappedGeometry{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches}
+) where {manifold_dim}
     # the Jacobian for the mapping from the elements to base geometry image
     base_patch_id, base_element_id = get_base_patch_and_element_id(geometry, element_id)
     base_geometry = get_base_geometry(geometry, base_patch_id)
@@ -444,10 +432,10 @@ function jacobian(
 end
 
 function hessian(
-    geometry::MappedGeometry{manifold_dim, image_dim, num_patches},
+    geometry::MappedGeometry{manifold_dim, image_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches}
+) where {manifold_dim, image_dim}
     # Jacobian and Hessian of the base geometry
     base_patch_id, base_element_id = get_base_patch_and_element_id(geometry, element_id)
     base_geometry = get_base_geometry(geometry, base_patch_id)

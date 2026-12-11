@@ -2,8 +2,8 @@
 #                                        Structure                                         #
 ############################################################################################
 """
-    CartesianGeometry{manifold_dim, num_patches, PT, NT} <:
-        AbstractGeometry{manifold_dim, manifold_dim, num_patches}
+    CartesianGeometry{manifold_dim, PT, NT} <:
+        AbstractGeometry{manifold_dim, manifold_dim}
 
 Cartesian geometry in `manifold_dim` dimensions. Has `num_patches` patches, even though
 each patch is still a Cartesian grid. Note that the patches are not required to have a
@@ -32,24 +32,24 @@ but every element is only a scaling and/or translation away form the canonical e
 - `lin_num_elements::LI`: A (tuple of) `LinearIndices` for the elements on each patch.
 
 # Type parameters
-- `manifold_dim`, `num_patches`: See [`AbstractGeometry`](@ref) for the details.
+- `manifold_dim`: See [`AbstractGeometry`](@ref) for the details.
 - `PT`: Patch type, see [`Topology.AbstractPatch`](@ref) for the details.
 - `NT`: Number type of the breakpoints.
 """
-struct CartesianGeometry{manifold_dim, num_patches, PT, NT} <:
-       AbstractGeometry{manifold_dim, manifold_dim, num_patches}
-    topology::Topology.MeshTopology{manifold_dim, num_patches, PT}
-    breakpoints::NTuple{num_patches, NTuple{manifold_dim, Vector{NT}}}
-    cart_num_elements::NTuple{
-        num_patches, CartesianIndices{manifold_dim, NTuple{manifold_dim, Base.OneTo{Int}}}
+struct CartesianGeometry{manifold_dim, PT, NT} <:
+       AbstractGeometry{manifold_dim, manifold_dim}
+    topology::Topology.MeshTopology{manifold_dim, PT}
+    breakpoints::Vector{NTuple{manifold_dim, Vector{NT}}}
+    cart_num_elements::Vector{
+        CartesianIndices{manifold_dim, NTuple{manifold_dim, Base.OneTo{Int}}}
     }
-    lin_num_elements::NTuple{
-        num_patches, LinearIndices{manifold_dim, NTuple{manifold_dim, Base.OneTo{Int}}}
+    lin_num_elements::Vector{
+        LinearIndices{manifold_dim, NTuple{manifold_dim, Base.OneTo{Int}}}
     }
 
     function CartesianGeometry(
         breakpoints::NTuple{num_patches, NTuple{manifold_dim, AbstractVector{NT}}},
-        topology::Topology.MeshTopology{manifold_dim, num_patches, PT},
+        topology::Topology.MeshTopology{manifold_dim, PT},
     ) where {manifold_dim, num_patches, PT, NT <: Number}
         for patch_breakpoints in breakpoints
             unique_breakpoints = map(unique, patch_breakpoints)
@@ -76,8 +76,7 @@ struct CartesianGeometry{manifold_dim, num_patches, PT, NT} <:
                 throw(
                     ArgumentError(
                         LazyString(
-                            # typo: stricly -> strictly
-                            "Breakpoints should be stricly increasing, but the ",
+                            "Breakpoints should be strictly increasing, but the ",
                             "breakpoints in direction ",
                             index,
                             " are ",
@@ -89,23 +88,18 @@ struct CartesianGeometry{manifold_dim, num_patches, PT, NT} <:
             end
         end
 
-        breakpoints_vec = ntuple(Val(num_patches)) do patch_id
-            return ntuple(Val(manifold_dim)) do d
-                return [point for point in breakpoints[patch_id][d]]
-            end
-        end
+        breakpoints_vec = [breakpoints...]
 
-        cart_num_elements = ntuple(Val(num_patches)) do i
-            return CartesianIndices(
-                ntuple(dim -> length(breakpoints[i][dim]) - 1, manifold_dim)
-            )
-        end
+        cart_num_elements = [
+            CartesianIndices(ntuple(dim -> length(breakpoints[i][dim]) - 1, manifold_dim))
+            for i in 1:num_patches
+        ]
 
-        lin_num_elements = ntuple(
-            patch -> LinearIndices(cart_num_elements[patch]), Val(num_patches)
-        )
+        lin_num_elements = [
+            LinearIndices(cart_num_elements[patch_id]) for patch_id in 1:num_patches
+        ]
 
-        return new{manifold_dim, num_patches, PT, NT}(
+        return new{manifold_dim, PT, NT}(
             topology, breakpoints_vec, cart_num_elements, lin_num_elements
         )
     end
@@ -126,8 +120,8 @@ end
 
 # Get types.
 function Base.eltype(
-    ::Type{CartesianGeometry{manifold_dim, num_patches, PT, NT}}
-) where {manifold_dim, num_patches, PT, NT}
+    ::Type{CartesianGeometry{manifold_dim, PT, NT}}
+) where {manifold_dim, PT, NT}
     return NT
 end
 
@@ -274,8 +268,8 @@ function get_factor_manifold_indices(::CartesianGeometry{manifold_dim}) where {m
 end
 
 function get_factor_evaluation_points(
-    geometry::CartesianGeometry{manifold_dim, num_patches}, xi::P
-) where {manifold_dim, num_patches, P <: Points.AbstractPoints{manifold_dim}}
+    geometry::CartesianGeometry{manifold_dim}, xi::P
+) where {manifold_dim, P <: Points.AbstractPoints{manifold_dim}}
     factor_manifold_indices = get_factor_manifold_indices(geometry)
     factor_points = Points.get_input_points(xi)
     constructor = Base.typename(P).wrapper
@@ -322,9 +316,9 @@ function _num_elements_per_direction(geometry::CartesianGeometry, patch_id::Int)
 end
 
 function get_num_elements_per_patch(geometry::CartesianGeometry)
-    return ntuple(Val(get_num_patches(geometry))) do patch_id
-        return get_num_elements(geometry, patch_id)
-    end
+    return [
+        get_num_elements(geometry, patch_id) for patch_id in 1:get_num_patches(geometry)
+    ]
 end
 
 function get_element_vertices(geometry::CartesianGeometry, element_id::Int)
@@ -359,10 +353,10 @@ end
 #                                Evaluations and derivatives                               #
 ############################################################################################
 function evaluate(
-    geometry::CartesianGeometry{manifold_dim, num_patches},
+    geometry::CartesianGeometry{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim, T},
-) where {manifold_dim, num_patches, T}
+) where {manifold_dim, T}
     factor_element_id, patch_id = get_factor_element_ids(geometry, element_id)
     # nitpick: `get_element_lengths` calls `get_factor_element_ids` again, so it is computed
     # twice per evaluation.
@@ -397,10 +391,10 @@ _scaling_matrix(scaling::NTuple{3, T}, ::Val{3}) where {T} = SMatrix{3, 3, T, 9}
 )
 
 function jacobian(
-    geometry::CartesianGeometry{manifold_dim, num_patches},
+    geometry::CartesianGeometry{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, num_patches}
+) where {manifold_dim}
     # Per point, the jacobian is a diagonal matrix with the cell spacings in each dimension.
     scaling = get_element_lengths(geometry, element_id)
     return [
@@ -409,15 +403,15 @@ function jacobian(
 end
 
 function hessian(
-    geometry::CartesianGeometry{manifold_dim, num_patches},
+    geometry::CartesianGeometry{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, num_patches}
+) where {manifold_dim}
     # The Hessian is zero for Cartesian geometries.
     num_points = Points.get_num_points(xi)
-    return [ntuple(manifold_dim) do _
-        # suggestion(non-blocking): the eltype of `xi` could be used instead, right? I think
-        # this create a Float64 matrix
-        return zeros(SMatrix{manifold_dim, manifold_dim})
-    end for _ in 1:num_points]
+    return [
+        ntuple(manifold_dim) do _
+            return zeros(SMatrix{manifold_dim, manifold_dim, Points.get_point_type(xi)})
+        end for _ in 1:num_points
+    ]
 end

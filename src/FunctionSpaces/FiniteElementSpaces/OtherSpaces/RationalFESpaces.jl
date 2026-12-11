@@ -1,6 +1,6 @@
 
 """
-    RationalFESpace{manifold_dim, F} <: AbstractFESpace{manifold_dim, 1, 1}
+    RationalFESpace{manifold_dim, F} <: AbstractFESpace{manifold_dim, 1}
 
 A rational finite element space obtained by dividing all elements of a given function space
 by a fixed element from the same function space. The latter is defined with the help of
@@ -11,13 +11,13 @@ specified weights.
 - `weights::Vector{Float64}`: The weights associated with the basis functions of the
     function space.
 """
-struct RationalFESpace{manifold_dim, F} <: AbstractFESpace{manifold_dim, 1, 1}
+struct RationalFESpace{manifold_dim, F} <: AbstractFESpace{manifold_dim, 1}
     function_space::F
     weights::Vector{Float64}
 
     function RationalFESpace(
         function_space::F, weights::Vector{Float64}
-    ) where {manifold_dim, F <: AbstractFESpace{manifold_dim, 1, 1}}
+    ) where {manifold_dim, F <: AbstractFESpace{manifold_dim, 1}}
         if get_num_basis(function_space) != length(weights)
             error("Dimension mismatch")
         end
@@ -84,11 +84,11 @@ function get_dof_partition(space::RationalFESpace)
 end
 
 function evaluate(
-    space::RationalFESpace{manifold_dim, F},
+    space::RationalFESpace{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
     nderivatives::Int,
-) where {manifold_dim, F <: AbstractFESpace{manifold_dim, 1, 1}}
+) where {manifold_dim}
     # Evaluate the basis functions and their derivatives for the underlying function space
     homog_basis = evaluate(space.function_space, element_id, xi, nderivatives)
     basis_indices = get_basis_indices(space.function_space, element_id)
@@ -147,11 +147,11 @@ function get_max_local_dim(space::RationalFESpace)
 end
 
 function get_local_basis(
-    space::RationalFESpace{manifold_dim, F},
+    space::RationalFESpace{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
     nderivatives::Int,
-) where {manifold_dim, F <: AbstractFESpace{manifold_dim, 1, 1}}
+) where {manifold_dim, F <: AbstractFESpace{manifold_dim, 1}}
     return evaluate(space, element_id, xi, nderivatives)
 end
 

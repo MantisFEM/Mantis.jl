@@ -55,7 +55,7 @@ end
 
 # A topology that is not made of tensor-product patches.
 struct NonTensorProductPatch <: Topology.AbstractPatch{1, 2} end
-struct NonTensorProductTopology <: Topology.AbstractTopology{1, 1, NonTensorProductPatch}
+struct NonTensorProductTopology <: Topology.AbstractTopology{1, NonTensorProductPatch}
     topological_patch::NonTensorProductPatch
 end
 
@@ -64,32 +64,27 @@ end
 ############################################################################################
 @testset "construction errors" begin
     # Incorrect type without vertices. The BoundsError is thrown in MeshCore.
-    @test_throws MethodError Topology.MeshTopology([()], Topology.LINE, Val(0))
-    # Correct type but no actual vertices. The BoundsError is thrown in MeshCore.
-    @test_throws BoundsError Topology.MeshTopology(NTuple{2, Int}[], Topology.LINE, Val(0))
+    @test_throws MethodError Topology.MeshTopology([()], Topology.LINE)
+    # Correct type but no actual vertices.
+    @test_throws ArgumentError Topology.MeshTopology(NTuple{2, Int}[], Topology.LINE)
     # Invalid (0) vertex id.
     @test_throws ArgumentError Topology.MeshTopology(((0, 1),), Topology.LINE)
     # Invalid negative vertex id.
-    @test_throws ArgumentError Topology.MeshTopology([(-1, 1)], Topology.LINE, Val(1))
+    @test_throws ArgumentError Topology.MeshTopology([(-1, 1)], Topology.LINE)
     # Vertex 3 does not belong to any patch.
     @test_throws ArgumentError Topology.MeshTopology(((1, 2), (4, 5)), Topology.LINE)
     # Vertex 6 does not belong to any patch.
     @test_throws ArgumentError Topology.MeshTopology(
-        [(1, 2, 3, 4), (2, 5, 7, 3)], Topology.QUAD, Val(2)
+        [(1, 2, 3, 4), (2, 5, 7, 3)], Topology.QUAD
     )
     # Vertex 10 does not belong to any patch.
     @test_throws ArgumentError Topology.MeshTopology(
-        [(1, 2, 3, 4, 5, 6, 7, 8), (2, 9, 11, 3, 5, 12, 13, 7)], Topology.HEX, Val(2)
+        [(1, 2, 3, 4, 5, 6, 7, 8), (2, 9, 11, 3, 5, 12, 13, 7)], Topology.HEX
     )
     # The number of vertices per patch has to match the topological patch.
     @test_throws MethodError Topology.MeshTopology(((1, 2, 3, 4),), Topology.LINE)
-    @test_throws MethodError Topology.MeshTopology([(1, 2)], Topology.QUAD, Val(1))
+    @test_throws MethodError Topology.MeshTopology([(1, 2)], Topology.QUAD)
     @test_throws MethodError Topology.MeshTopology(((1, 2, 3, 4),), Topology.HEX)
-    # The provided number of patches must match the actual number of patches.
-    @test_throws ArgumentError Topology.MeshTopology([(1, 2)], Topology.LINE, Val(3))
-    @test_throws ArgumentError Topology.MeshTopology(
-        [(1, 2), (2, 3), (3, 4), (4, 5)], Topology.LINE, Val(2)
-    )
 end
 
 ############################################################################################
@@ -97,7 +92,7 @@ end
 ############################################################################################
 @testset "1D" begin
     @testset "single patch: 1 --> 2" begin
-        topology = Topology.MeshTopology([(1, 2)], Topology.LINE, Val(1))
+        topology = Topology.MeshTopology([(1, 2)], Topology.LINE)
 
         @test Topology.get_manifold_dim(topology) == 1
         @test Topology.get_incidence_relations_dim(topology) == 2
@@ -144,7 +139,7 @@ end
     end
 
     @testset "two patches: 1 --> 2 --> 3" begin
-        topology = Topology.MeshTopology([(1, 2), (2, 3)], Topology.LINE, Val(2))
+        topology = Topology.MeshTopology([(1, 2), (2, 3)], Topology.LINE)
 
         @test Topology.get_manifold_dim(topology) == 1
         @test Topology.get_incidence_relations_dim(topology) == 2
@@ -374,7 +369,7 @@ end
         # 4 -- 3
         # |    |
         # 1 -- 2
-        topology = Topology.MeshTopology([(1, 2, 3, 4)], Topology.QUAD, Val(1))
+        topology = Topology.MeshTopology([(1, 2, 3, 4)], Topology.QUAD)
 
         @test Topology.get_manifold_dim(topology) == 2
         @test Topology.get_incidence_relations_dim(topology) == 3
@@ -493,9 +488,7 @@ end
         # |    |    |
         # 1 -- 2 -- 5
         # Origin patch 1 is vertex 1, origin patch 2 is vertex 2
-        topology = Topology.MeshTopology(
-            [(1, 2, 3, 4), (2, 5, 6, 3)], Topology.QUAD, Val(2)
-        )
+        topology = Topology.MeshTopology([(1, 2, 3, 4), (2, 5, 6, 3)], Topology.QUAD)
 
         @test Topology.get_manifold_dim(topology) == 2
         @test Topology.get_incidence_relations_dim(topology) == 3
@@ -1157,7 +1150,6 @@ end
                 (4, 3, 13, 15), # 8
             ],
             Topology.QUAD,
-            Val(8),
         )
 
         @test Topology.get_manifold_dim(topology) == 2
@@ -4072,7 +4064,7 @@ end
     # have caught the missing face-centre vertices (see `Topology.jl`). Also missing: a
     # periodic single-patch topology `((1, 1),)` and an empty mesh.
     @testset "structured grid: 2 × 2 × 2" begin
-        topology = Topology.MeshTopology(hex_grid(2, 2, 2), Topology.HEX, Val(8))
+        topology = Topology.MeshTopology(hex_grid(2, 2, 2), Topology.HEX)
 
         @test Topology.get_manifold_dim(topology) == 3
         @test Topology.get_incidence_relations_dim(topology) == 4
@@ -4120,7 +4112,7 @@ end
 ############################################################################################
 @testset "tensor-product topologies" begin
     @testset "chain ⊗ chain ⊗ segment" begin
-        chain = Topology.MeshTopology(line_grid(2), Topology.LINE, Val(2))
+        chain = Topology.MeshTopology(line_grid(2), Topology.LINE)
         segment = Topology.MeshTopology(((1, 2),), Topology.LINE)
         topology = Topology.tensor_product_topology(chain, chain, segment)
 
@@ -4142,7 +4134,7 @@ end
         @test @expected expected_patch_vertices k -> topology[4, 1][k]
 
         # The product is the structured mesh.
-        structured = Topology.MeshTopology(hex_grid(2, 2, 1), Topology.HEX, Val(4))
+        structured = Topology.MeshTopology(hex_grid(2, 2, 1), Topology.HEX)
         @test topology == structured
         @test hash(topology) == hash(structured)
 
@@ -4156,7 +4148,7 @@ end
     end
 
     @testset "chain ⊗ ring: the first factor varies fastest" begin
-        chain = Topology.MeshTopology(line_grid(2), Topology.LINE, Val(2))
+        chain = Topology.MeshTopology(line_grid(2), Topology.LINE)
         ring = Topology.MeshTopology(((1, 2), (2, 3), (3, 1)), Topology.LINE)
         topology = Topology.tensor_product_topology(chain, ring)
 
@@ -4285,7 +4277,7 @@ end
     end
 
     @testset "chain ⊗ flipped chain ⊗ segment" begin
-        chain = Topology.MeshTopology(line_grid(2), Topology.LINE, Val(2))
+        chain = Topology.MeshTopology(line_grid(2), Topology.LINE)
         flipped_chain = Topology.MeshTopology(((1, 2), (3, 2), (3, 4)), Topology.LINE)
         segment = Topology.MeshTopology(((1, 2),), Topology.LINE)
         topology = Topology.tensor_product_topology(chain, flipped_chain, segment)
@@ -4320,7 +4312,7 @@ end
 
     @testset "skeleton of quads ⊗ segment" begin
         segment = Topology.MeshTopology(((1, 2),), Topology.LINE)
-        quads = Topology.MeshTopology(quad_grid(2, 1), Topology.QUAD, Val(2))
+        quads = Topology.MeshTopology(quad_grid(2, 1), Topology.QUAD)
         skeleton = Topology.SkeletonTopology(quads)
         topology = Topology.tensor_product_topology(skeleton, segment)
 
@@ -4354,8 +4346,8 @@ end
     end
 
     @testset "one factor" begin
-        chain = Topology.MeshTopology(line_grid(2), Topology.LINE, Val(2))
-        quads = Topology.MeshTopology(quad_grid(2, 1), Topology.QUAD, Val(2))
+        chain = Topology.MeshTopology(line_grid(2), Topology.LINE)
+        quads = Topology.MeshTopology(quad_grid(2, 1), Topology.QUAD)
         expected_products = Dict(1 => chain, 2 => quads, 3 => chain)
         @test @expected expected_products k ->
             Topology.tensor_product_topology((chain, quads, chain)[k])
@@ -4379,7 +4371,7 @@ end
     end
 
     @testset "nested products equal flat products" begin
-        chain = Topology.MeshTopology(line_grid(2), Topology.LINE, Val(2))
+        chain = Topology.MeshTopology(line_grid(2), Topology.LINE)
         ring = Topology.MeshTopology(((1, 2), (2, 3), (3, 1)), Topology.LINE)
         flipped_chain = Topology.MeshTopology(((1, 2), (3, 2), (3, 4)), Topology.LINE)
         flat = Topology.tensor_product_topology(chain, ring, flipped_chain)
@@ -4434,7 +4426,7 @@ end
     patches = ((1, 2, 3, 4), (2, 5, 6, 3))
     topologies = (
         Topology.MeshTopology(patches, Topology.QUAD),
-        Topology.MeshTopology([patches...], Topology.QUAD, Val(2)),
+        Topology.MeshTopology([patches...], Topology.QUAD),
         # The same patches in another order.
         Topology.MeshTopology(((2, 5, 6, 3), (1, 2, 3, 4)), Topology.QUAD),
         # The patches touch in a vertex only.
@@ -4507,7 +4499,7 @@ end
 #                              Neighbours of all local objects                             #
 ############################################################################################
 @testset "neighbours of all local objects" begin
-    topology = Topology.MeshTopology(quad_grid(2, 1), Topology.QUAD, Val(2))
+    topology = Topology.MeshTopology(quad_grid(2, 1), Topology.QUAD)
 
     # A matrix with the neighbours of every local object (columns) of every patch (rows).
     @test size(Topology.compute_neighbours(topology, 0)) == (2, 4)
@@ -4558,9 +4550,9 @@ end
 #                                     Argument errors                                      #
 ############################################################################################
 @testset "argument errors" begin
-    line_topology = Topology.MeshTopology(line_grid(3), Topology.LINE, Val(3))
-    quad_topology = Topology.MeshTopology(quad_grid(2, 2), Topology.QUAD, Val(4))
-    hex_topology = Topology.MeshTopology(hex_grid(2, 2, 2), Topology.HEX, Val(8))
+    line_topology = Topology.MeshTopology(line_grid(3), Topology.LINE)
+    quad_topology = Topology.MeshTopology(quad_grid(2, 2), Topology.QUAD)
+    hex_topology = Topology.MeshTopology(hex_grid(2, 2, 2), Topology.HEX)
 
     @testset "object dimensions outside the valid range" begin
         # Objects of the manifold dimension are the patches themselves, and are never

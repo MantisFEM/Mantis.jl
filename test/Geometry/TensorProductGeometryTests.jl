@@ -69,7 +69,7 @@ end
         @test Geometry.get_num_patches(geometry) == 1
         @test eltype(geometry) == Int
         @test Geometry.get_num_elements(geometry) == 1
-        @test Geometry.get_num_elements_per_patch(geometry) == (1,)
+        @test Geometry.get_num_elements_per_patch(geometry) == [1]
         @test TensorProducts.get_num_objects(geometry) == 1
 
         # Factor information.
@@ -221,7 +221,7 @@ end
         @test Geometry.get_num_patches(geometry) == 1
         @test eltype(geometry) == Float64
         @test Geometry.get_num_elements(geometry) == 100
-        @test Geometry.get_num_elements_per_patch(geometry) == (100,)
+        @test Geometry.get_num_elements_per_patch(geometry) == [100]
         @test TensorProducts.get_num_objects(geometry) == 100
 
         # Factor information.
@@ -517,7 +517,7 @@ end
         # Converting to a Cartesian geometry keeps the topology and element numbering.
         cartesian = convert(Geometry.CartesianGeometry, geometry)
         @test Geometry.get_topology(cartesian) === Geometry.get_topology(geometry)
-        @test Geometry.get_num_elements_per_patch(cartesian) == (100,)
+        @test Geometry.get_num_elements_per_patch(cartesian) == [100]
         expected_cartesian_breakpoints = Dict{Int, Any}(
             1 => (
                 [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
@@ -554,7 +554,7 @@ end
         @test Geometry.get_image_dim(geometry) == 3
         @test Geometry.get_num_patches(geometry) == 1
         @test Geometry.get_num_elements(geometry) == 40
-        @test Geometry.get_num_elements_per_patch(geometry) == (40,)
+        @test Geometry.get_num_elements_per_patch(geometry) == [40]
         @test TensorProducts.get_num_objects(geometry) == 40
 
         # Factor information.
@@ -1114,7 +1114,7 @@ end
         @test Geometry.get_image_dim(geometry) == 2
         @test Geometry.get_num_patches(geometry) == 2
         @test Geometry.get_num_elements(geometry) == 24
-        @test Geometry.get_num_elements_per_patch(geometry) == (8, 16)
+        @test Geometry.get_num_elements_per_patch(geometry) == [8, 16]
         @test TensorProducts.get_num_objects(geometry) == 24
 
         # Factor information.
@@ -1312,7 +1312,7 @@ end
         # Converting to a Cartesian geometry keeps the topology and element numbering.
         cartesian = convert(Geometry.CartesianGeometry, geometry)
         @test Geometry.get_topology(cartesian) === Geometry.get_topology(geometry)
-        @test Geometry.get_num_elements_per_patch(cartesian) == (8, 16)
+        @test Geometry.get_num_elements_per_patch(cartesian) == [8, 16]
         expected_cartesian_breakpoints = Dict{Int, Any}(
             1 => ([0.0, 0.5, 1.0], [0.0, 0.25, 0.5, 0.75, 1.0]),
             2 => ([1.0, 1.25, 1.5, 1.75, 2.0], [0.0, 0.25, 0.5, 0.75, 1.0]),
@@ -1341,7 +1341,7 @@ end
         @test Geometry.get_image_dim(geometry) == 2
         @test Geometry.get_num_patches(geometry) == 2
         @test Geometry.get_num_elements(geometry) == 24
-        @test Geometry.get_num_elements_per_patch(geometry) == (8, 16)
+        @test Geometry.get_num_elements_per_patch(geometry) == [8, 16]
         @test TensorProducts.get_num_objects(geometry) == 24
 
         # Factor information.
@@ -1539,7 +1539,7 @@ end
         # Converting to a Cartesian geometry keeps the topology and element numbering.
         cartesian = convert(Geometry.CartesianGeometry, geometry)
         @test Geometry.get_topology(cartesian) === Geometry.get_topology(geometry)
-        @test Geometry.get_num_elements_per_patch(cartesian) == (8, 16)
+        @test Geometry.get_num_elements_per_patch(cartesian) == [8, 16]
         expected_cartesian_breakpoints = Dict{Int, Any}(
             1 => ([0.0, 0.25, 0.5, 0.75, 1.0], [0.0, 0.5, 1.0]),
             2 => ([0.0, 0.25, 0.5, 0.75, 1.0], [1.0, 1.25, 1.5, 1.75, 2.0]),
@@ -1570,7 +1570,7 @@ end
         @test Geometry.get_image_dim(geometry) == 3
         @test Geometry.get_num_patches(geometry) == 1
         @test Geometry.get_num_elements(geometry) == 24
-        @test Geometry.get_num_elements_per_patch(geometry) == (24,)
+        @test Geometry.get_num_elements_per_patch(geometry) == [24]
         @test TensorProducts.get_num_objects(geometry) == 24
 
         # Factor information.
@@ -2208,7 +2208,7 @@ end
         # Converting to a Cartesian geometry keeps the topology and element numbering.
         cartesian = convert(Geometry.CartesianGeometry, geometry)
         @test Geometry.get_topology(cartesian) === Geometry.get_topology(geometry)
-        @test Geometry.get_num_elements_per_patch(cartesian) == (24,)
+        @test Geometry.get_num_elements_per_patch(cartesian) == [24]
         expected_cartesian_breakpoints = Dict{Int, Any}(
             1 => (
                 [0.0, 0.3333333333333333, 0.6666666666666666, 1.0],
@@ -2240,7 +2240,7 @@ end
         @test Geometry.get_image_dim(geometry) == 3
         @test Geometry.get_num_patches(geometry) == 6
         @test Geometry.get_num_elements(geometry) == 252
-        @test Geometry.get_num_elements_per_patch(geometry) == (12, 30, 24, 60, 36, 90)
+        @test Geometry.get_num_elements_per_patch(geometry) == [12, 30, 24, 60, 36, 90]
         @test TensorProducts.get_num_objects(geometry) == 252
 
         # Factor information.
@@ -3707,7 +3707,7 @@ end
         # Converting to a Cartesian geometry keeps the topology and element numbering.
         cartesian = convert(Geometry.CartesianGeometry, geometry)
         @test Geometry.get_topology(cartesian) === Geometry.get_topology(geometry)
-        @test Geometry.get_num_elements_per_patch(cartesian) == (12, 30, 24, 60, 36, 90)
+        @test Geometry.get_num_elements_per_patch(cartesian) == [12, 30, 24, 60, 36, 90]
         expected_cartesian_breakpoints = Dict{Int, Any}(
             1 => ([0.0, 1 / 3, 2 / 3, 1.0], [0.0, 0.25, 0.5, 0.75, 1.0], [0.0, 1.0]),
             2 => (
@@ -3750,7 +3750,7 @@ end
         @test Geometry.get_num_patches(geometry) == 8
         @test Geometry.get_num_elements(geometry) == 216
         @test Geometry.get_num_elements_per_patch(geometry) ==
-            (8, 16, 16, 32, 16, 32, 32, 64)
+            [8, 16, 16, 32, 16, 32, 32, 64]
         @test TensorProducts.get_num_objects(geometry) == 216
 
         # Factor information.
@@ -4380,7 +4380,7 @@ end
         cartesian = convert(Geometry.CartesianGeometry, geometry)
         @test Geometry.get_topology(cartesian) === Geometry.get_topology(geometry)
         @test Geometry.get_num_elements_per_patch(cartesian) ==
-            (8, 16, 16, 32, 16, 32, 32, 64)
+            [8, 16, 16, 32, 16, 32, 32, 64]
         expected_cartesian_breakpoints = Dict{Int, Any}(
             1 => ([0.0, 0.5, 1.0], [0.0, 0.5, 1.0], [0.0, 0.5, 1.0]),
             2 => ([1.0, 1.25, 1.5, 1.75, 2.0], [0.0, 0.5, 1.0], [0.0, 0.5, 1.0]),

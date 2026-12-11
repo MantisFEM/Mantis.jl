@@ -1,7 +1,6 @@
 """
-    UnstructuredGeometry{manifold_dim, image_dim, num_patches, T, GP} <: AbstractGeometry{
-        manifold_dim, image_dim, num_patches
-    }
+    UnstructuredGeometry{manifold_dim, image_dim, PT, GT} <:
+        AbstractGeometry{manifold_dim, image_dim}
 
 A geometry consisting of multiple patches, each with its own geometry.
 
@@ -11,44 +10,40 @@ A geometry consisting of multiple patches, each with its own geometry.
     therefore a significant performance penalty.
 
 # Fields
-(issue: the type parameters in the header (`T`, `GP`) don't match the struct (`PT`, `GT`),
-and `NTuple{GP, num_patches}` has its arguments swapped.)
 - `topology::T`: A [`Topology.AbstractTopology`](@ref) specifying how the patches connect.
-- `geometry_per_patch::NTuple{GP, num_patches}`: The geometries for each patch.
+- `geometry_per_patch::GT`: The geometries for each patch.
 - `num_elements::Int`: The total number of elements in the geometry.
 (typo: elments -> elements)
-- `num_elements_per_patch::NTuple{num_patches, Int}`: The number of elments per patch.
+- `num_elements_per_patch::Vector{Int}`: The number of elments per patch.
 """
-struct UnstructuredGeometry{manifold_dim, image_dim, num_patches, PT, GT} <:
-       AbstractGeometry{manifold_dim, image_dim, num_patches}
-    topology::Topology.MeshTopology{manifold_dim, num_patches, PT}
-    geometry_per_patch::GT
+struct UnstructuredGeometry{manifold_dim, image_dim, PT} <:
+       AbstractGeometry{manifold_dim, image_dim}
+    topology::Topology.MeshTopology{manifold_dim, PT}
+    geometry_per_patch::Vector{AbstractGeometry{manifold_dim, image_dim}}
     num_elements::Int
-    num_elements_per_patch::NTuple{num_patches, Int}
+    num_elements_per_patch::Vector{Int}
 
     function UnstructuredGeometry(
-        geometry_per_patch::GT, topology::T
-    ) where {
-        manifold_dim,
-        image_dim,
-        num_patches,
-        GT <: NTuple{num_patches, AbstractGeometry{manifold_dim, image_dim, 1}},
-        # issue(non-blocking): accepts any `AbstractTopology`, but the field is a
-        # `MeshTopology`.
-        T <: Topology.AbstractTopology{manifold_dim, num_patches},
-    }
-        num_elements_per_patch = ntuple(num_patches) do i
-            return get_num_elements(geometry_per_patch[i])
+        geometry_per_patch::Tuple, topology::Topology.MeshTopology{manifold_dim, PT}
+    ) where {manifold_dim, PT}
+        return UnstructuredGeometry([geometry_per_patch...], topology)
+    end
+    function UnstructuredGeometry(
+        geometry_per_patch::Vector{<:AbstractGeometry{manifold_dim, image_dim}},
+        topology::Topology.MeshTopology{manifold_dim, PT},
+    ) where {manifold_dim, image_dim, PT}
+        for patch_id in eachindex(geometry_per_patch)
+            if get_num_patches(geometry_per_patch[patch_id]) > 1
+                throw(ArgumentError("Patch-wise geometries can only have 1 patch."))
+            end
         end
+        if length(geometry_per_patch) != Topology.get_num_patches(topology)
+            throw(ArgumentError("Mismatched number of patches"))
+        end
+        num_elements_per_patch = [get_num_elements(geo_i) for geo_i in geometry_per_patch]
         num_elements = sum(num_elements_per_patch)
 
-        return new{
-            manifold_dim,
-            image_dim,
-            num_patches,
-            typeof(Topology.get_topological_patch(topology)),
-            GT,
-        }(
+        return new{manifold_dim, image_dim, PT}(
             topology, geometry_per_patch, num_elements, num_elements_per_patch
         )
     end
@@ -57,19 +52,19 @@ struct UnstructuredGeometry{manifold_dim, image_dim, num_patches, PT, GT} <:
     function UnstructuredGeometry(
         geometry_per_patch::GT
     ) where {
-        manifold_dim,
-        image_dim,
-        GT <: NTuple{1, AbstractGeometry{manifold_dim, image_dim, 1}},
+        manifold_dim, image_dim, GT <: NTuple{1, AbstractGeometry{manifold_dim, image_dim}}
     }
-        return UnstructuredGeometry(geometry_per_patch, get_topology(geometry_per_patch[1]))
+        return UnstructuredGeometry(
+            [geometry_per_patch...], get_topology(geometry_per_patch[1])
+        )
     end
 end
 
 function Base.eltype(
-    ::Type{UnstructuredGeometry{manifold_dim, image_dim, num_patches, T, GT}}
-) where {manifold_dim, image_dim, num_patches, T, GT <: Tuple}
+    ::Type{UnstructuredGeometry{manifold_dim, image_dim, PT}}
+) where {manifold_dim, image_dim, PT}
     # Patches may be of different types, so promote the element types of all of them.
-    return promote_type(map(eltype, fieldtypes(GT))...)
+    return Float64
 end
 
 ############################################################################################

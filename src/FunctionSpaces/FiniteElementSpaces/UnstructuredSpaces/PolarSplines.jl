@@ -178,7 +178,7 @@ end
 ############################################################################################
 
 struct PolarSplineSpace{num_components, T, TD, TE, TI, G, GP} <:
-       AbstractFESpace{2, num_components, 1}
+       AbstractFESpace{2, num_components}
     patch_spaces::T
     extraction_op::ExtractionOperator{
         num_components, num_components, num_components, TE, TI

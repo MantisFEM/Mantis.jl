@@ -1,7 +1,7 @@
 """
 	TensorProductGeometry{
-        manifold_dim, image_dim, num_patches, num_geometries, PT, TP
-	} <: AbstractGeometry{manifold_dim, image_dim, num_patches}
+        manifold_dim, image_dim, num_geometries, PT, TP
+	} <: AbstractGeometry{manifold_dim, image_dim}
 
 A geometry built by globally tensoring multiple factor geometries. The resulting
 tensor-product geometry has a `manifold_dim` equal to the sum of the factor geometries'
@@ -17,25 +17,23 @@ as the number of elements; the ids then refer to element ids. See [`TensorProduc
     before calling the above constructor.
 
 # Fields
-- `topology::Topology.MeshTopology{manifold_dim, num_patches, PT}`: The
+- `topology::Topology.MeshTopology{manifold_dim, PT}`: The
     [`Topology.AbstractTopology`](@ref) connecting the patches.
 - `tensor_product::TensorProducts.TensorProduct{TP, num_geometries}`: A
     [`TensorProducts.TensorProduct`](@ref) of the factor geometries.
-- `num_elements_per_patch::NTuple{num_patches, Int}`: The number of elements on each patch.
+- `num_elements_per_patch::Vector{Int}`: The number of elements on each patch.
 
 # Type parameters
-- `manifold_dim`, `image_dim`, `num_patches`: See [`AbstractGeometry`](@ref) for the
-    details.
-(issue: `num_geometries` is missing.)
+- `manifold_dim`, `image_dim`: See [`AbstractGeometry`](@ref) for the details.
+- `num_geometries`: The number of factor geometries.
 - `PT`: Patch type, see [`Topology.AbstractPatch`](@ref) for the details.
 - `TP`: Tuple of factor geometries.
 """
-struct TensorProductGeometry{
-    manifold_dim, image_dim, num_patches, num_geometries, PT, TP
-} <: AbstractGeometry{manifold_dim, image_dim, num_patches}
-    topology::Topology.MeshTopology{manifold_dim, num_patches, PT}
+struct TensorProductGeometry{manifold_dim, image_dim, num_geometries, PT, TP} <:
+       AbstractGeometry{manifold_dim, image_dim}
+    topology::Topology.MeshTopology{manifold_dim, PT}
     tensor_product::TensorProducts.TensorProduct{TP, num_geometries}
-    num_elements_per_patch::NTuple{num_patches, Int}
+    num_elements_per_patch::Vector{Int}
 
     function TensorProductGeometry(
         geometries::G
@@ -52,11 +50,10 @@ struct TensorProductGeometry{
         # efficiently done once here and then stored.
         factor_num_patches = map(get_num_patches, geometries)
         cart_num_patches = CartesianIndices(factor_num_patches)
-        num_elements_per_patch = ntuple(num_patches) do patch_id
-            return prod(
-                map(get_num_elements, geometries, Tuple(cart_num_patches[patch_id]))
-            )
-        end
+        num_elements_per_patch = [
+            prod(map(get_num_elements, geometries, Tuple(cart_num_patches[patch_id]))) for
+            patch_id in 1:num_patches
+        ]
 
         if manifold_dim != Topology.get_manifold_dim(topology)
             throw(
@@ -89,7 +86,6 @@ struct TensorProductGeometry{
         return new{
             manifold_dim,
             image_dim,
-            num_patches,
             num_geometries,
             Topology.get_patch_type(topology),
             typeof(geometries),
@@ -102,10 +98,8 @@ end
 TensorProductGeometry(geometries...) = TensorProductGeometry(geometries)
 
 function Base.eltype(
-    ::Type{
-        TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries, PT, TP}
-    },
-) where {manifold_dim, image_dim, num_patches, num_geometries, PT, TP <: Tuple}
+    ::Type{TensorProductGeometry{manifold_dim, image_dim, num_geometries, PT, TP}}
+) where {manifold_dim, image_dim, num_geometries, PT, TP <: Tuple}
     # The factors may have different element types, so promote them.
     return promote_type(map(eltype, fieldtypes(TP))...)
 end
@@ -269,8 +263,8 @@ function get_lin_num_elements(geometry::TensorProductGeometry)
 end
 
 function get_num_geometries(
-    ::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries}
-) where {manifold_dim, image_dim, num_patches, num_geometries}
+    ::TensorProductGeometry{manifold_dim, image_dim, num_geometries}
+) where {manifold_dim, image_dim, num_geometries}
     return num_geometries
 end
 
@@ -398,15 +392,8 @@ function get_factor_element_lengths(geometry::TensorProductGeometry, element_id:
 end
 
 function get_factor_evaluation_points(
-    geometry::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries},
-    xi::P,
-) where {
-    manifold_dim,
-    image_dim,
-    num_patches,
-    num_geometries,
-    P <: Points.AbstractPoints{manifold_dim},
-}
+    geometry::TensorProductGeometry{manifold_dim, image_dim, num_geometries}, xi::P
+) where {manifold_dim, image_dim, num_geometries, P <: Points.AbstractPoints{manifold_dim}}
     factor_manifold_indices = get_factor_manifold_indices(geometry)
     input_points = Points.get_input_points(xi)
     constructor = Base.typename(P).wrapper
@@ -421,10 +408,10 @@ function get_factor_evaluation_points(
 end
 
 function get_factor_evaluations(
-    geometry::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries},
+    geometry::TensorProductGeometry{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches, num_geometries}
+) where {manifold_dim}
     factor_geometries = get_factor_geometries(geometry)
     factor_element_ids, _ = get_factor_element_ids(geometry, element_id)
     factor_xi = get_factor_evaluation_points(geometry, xi)
@@ -433,10 +420,10 @@ function get_factor_evaluations(
 end
 
 function get_factor_jacobians(
-    geometry::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries},
+    geometry::TensorProductGeometry{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches, num_geometries}
+) where {manifold_dim}
     factor_geometries = get_factor_geometries(geometry)
     factor_element_ids, _ = get_factor_element_ids(geometry, element_id)
     factor_xi = get_factor_evaluation_points(geometry, xi)
@@ -445,10 +432,10 @@ function get_factor_jacobians(
 end
 
 function get_factor_hessians(
-    geometry::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries},
+    geometry::TensorProductGeometry{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches, num_geometries}
+) where {manifold_dim}
     factor_geometries = get_factor_geometries(geometry)
     factor_element_ids, _ = get_factor_element_ids(geometry, element_id)
     factor_xi = get_factor_evaluation_points(geometry, xi)
@@ -494,10 +481,10 @@ end
 
 # Evaluations and derivatives.
 function evaluate(
-    geometry::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries},
+    geometry::TensorProductGeometry{manifold_dim, image_dim, num_geometries},
     element_id::Int,
     xi::Points.TensorProductPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches, num_geometries}
+) where {manifold_dim, image_dim, num_geometries}
     factor_evaluations = get_factor_evaluations(geometry, element_id, xi)
     factor_eval_points = get_factor_evaluation_points(geometry, xi)
     num_points = Points.get_num_points(xi)
@@ -525,10 +512,10 @@ function evaluate(
 end
 
 function evaluate(
-    geometry::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries},
+    geometry::TensorProductGeometry{manifold_dim, image_dim, num_geometries},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches, num_geometries}
+) where {manifold_dim, image_dim, num_geometries}
     factor_evaluations = get_factor_evaluations(geometry, element_id, xi)
     num_points = Points.get_num_points(xi)
     eval = zeros(num_points, image_dim)
@@ -565,10 +552,10 @@ function _blockdiag(
 end
 
 function jacobian(
-    geometry::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries},
+    geometry::TensorProductGeometry{manifold_dim, image_dim},
     element_id::Int,
     xi::Points.TensorProductPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches, num_geometries}
+) where {manifold_dim, image_dim}
     factor_jacobians = get_factor_jacobians(geometry, element_id, xi)
     factor_eval_points = get_factor_evaluation_points(geometry, xi)
     cart_num_points = CartesianIndices(map(Points.get_num_points, factor_eval_points))
@@ -586,10 +573,10 @@ function jacobian(
 end
 
 function jacobian(
-    geometry::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries},
+    geometry::TensorProductGeometry{manifold_dim, image_dim, num_geometries},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches, num_geometries}
+) where {manifold_dim, image_dim, num_geometries}
     factor_jacobians = get_factor_jacobians(geometry, element_id, xi)
 
     num_eval_points = Points.get_num_points(xi)
@@ -610,10 +597,10 @@ function jacobian(
 end
 
 function hessian(
-    geometry::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries},
+    geometry::TensorProductGeometry{manifold_dim, image_dim},
     element_id::Int,
     xi::Points.TensorProductPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches, num_geometries}
+) where {manifold_dim, image_dim}
     factor_hessians = get_factor_hessians(geometry, element_id, xi)
     factor_eval_points = get_factor_evaluation_points(geometry, xi)
     cart_num_points = CartesianIndices(map(Points.get_num_points, factor_eval_points))
@@ -625,10 +612,10 @@ function hessian(
 end
 
 function hessian(
-    geometry::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries},
+    geometry::TensorProductGeometry{manifold_dim, image_dim, num_geometries},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches, num_geometries}
+) where {manifold_dim, image_dim, num_geometries}
     factor_hessians = get_factor_hessians(geometry, element_id, xi)
 
     num_eval_points = Points.get_num_points(xi)

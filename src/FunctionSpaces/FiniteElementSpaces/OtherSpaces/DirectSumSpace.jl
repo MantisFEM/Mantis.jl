@@ -1,6 +1,6 @@
 """
-    DirectSumSpace{manifold_dim, num_components, num_patches, F} <:
-       AbstractFESpace{manifold_dim, num_components, num_patches}
+    DirectSumSpace{manifold_dim, num_components, F} <:
+       AbstractFESpace{manifold_dim, num_components}
 
 A multi-component space that is the direct sum of `num_components` scalar function spaces.
 Consequently, their basis functions are evaluated independently. Each scalar function space
@@ -14,8 +14,8 @@ block pattern `((1, 1), ..., (num_components, num_components))` with identity bl
 - `num_elements::Int`: Number of elements in the space.
 - `space_dim::Int`: Dimension of the space, i.e., the number of global d.o.f.s.
 """
-struct DirectSumSpace{manifold_dim, num_components, num_patches, F} <:
-       AbstractFESpace{manifold_dim, num_components, num_patches}
+struct DirectSumSpace{manifold_dim, num_components, F} <:
+       AbstractFESpace{manifold_dim, num_components}
     component_spaces::F
     basis_offsets::NTuple{num_components, Int}
     space_dim::Int
@@ -25,8 +25,7 @@ struct DirectSumSpace{manifold_dim, num_components, num_patches, F} <:
     ) where {
         manifold_dim,
         num_components,
-        num_patches,
-        F <: NTuple{num_components, AbstractFESpace{manifold_dim, 1, num_patches}},
+        F <: NTuple{num_components, AbstractFESpace{manifold_dim, 1}},
     }
         first_space = first(component_spaces)
         foreach(space -> check_geometry(first_space, space), Base.tail(component_spaces))
@@ -48,7 +47,7 @@ struct DirectSumSpace{manifold_dim, num_components, num_patches, F} <:
             end
         end
 
-        return new{manifold_dim, num_components, num_patches, F}(
+        return new{manifold_dim, num_components, F}(
             component_spaces, NTuple{num_components, Int}(basis_offsets), max_global_dof
         )
     end
@@ -158,8 +157,8 @@ function get_local_basis(
 end
 
 function get_block_pattern(
-    ::DirectSumSpace{manifold_dim, num_components, num_patches}
-) where {manifold_dim, num_components, num_patches}
+    ::DirectSumSpace{manifold_dim, num_components}
+) where {manifold_dim, num_components}
     return ntuple(component_id -> (component_id, component_id), num_components)
 end
 
