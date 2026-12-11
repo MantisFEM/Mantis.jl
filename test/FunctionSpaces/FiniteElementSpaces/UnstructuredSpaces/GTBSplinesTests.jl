@@ -104,4 +104,27 @@ for el in 1:1:FunctionSpaces.get_num_elements(GB)
     )
 end
 
+# Periodicity with regularity r needs at least 2(r + 1) B-splines; with fewer, the
+# constructor throws instead of returning a space that is not periodic. -----------------
+function uniform_bspline_space(num_elements, degree, regularity)
+    geometry = Geometry.CartesianGeometry((LinRange(0.0, 1.0, num_elements + 1),))
+    return FunctionSpaces.BSplineSpace(geometry, degree, regularity)
+end
+for (num_elements, degree, regularity) in ((1, 2, 1), (1, 3, 2), (2, 3, 2))
+    B = uniform_bspline_space(num_elements, degree, regularity)
+    @test_throws ArgumentError FunctionSpaces.GTBSplineSpace((B,), [regularity])
+    @test FunctionSpaces.get_num_basis(FunctionSpaces.GTBSplineSpace((B,), [-1])) ==
+        FunctionSpaces.get_num_basis(B)
+end
+# With exactly 2(r + 1) B-splines, periodicity removes r + 1 functions.
+B = uniform_bspline_space(3, 3, 2)
+@test FunctionSpaces.get_num_basis(B) == 6
+GB_periodic = FunctionSpaces.GTBSplineSpace((B,), [2])
+@test FunctionSpaces.get_num_basis(GB_periodic) == 3
+@test FunctionSpaces.is_periodic(GB_periodic)
+@test !FunctionSpaces.is_periodic(FunctionSpaces.GTBSplineSpace((B,), [-1]))
+@test !FunctionSpaces.is_periodic(
+    FunctionSpaces.GTBSplineSpace((B1_univariate_bs, B2_univariate_bs), [1, -1])
+)
+
 end

@@ -33,6 +33,10 @@ section_space_type = [
     # FunctionSpaces.GeneralizedExponential,
     FunctionSpaces.Bernstein,
 ]
+# Polar spline complexes built from Tchebycheffian section spaces of degree 2 or lower are
+# excluded: the derivative spaces of such section spaces cannot be differentiated, so their
+# 1-forms have no exterior derivative. The errors of excluded combinations are kept at zero.
+is_excluded(p, section_space) = p <= 2 && section_space != FunctionSpaces.Bernstein
 # print info?
 verbose = false
 
@@ -55,6 +59,9 @@ end
 errors = zeros(Float64, length(p⁰), length(section_space_type), 1 + manifold_dim)
 for (p_idx, p) in enumerate(p⁰)
     for (ss_idx, section_space) in enumerate(section_space_type)
+        if is_excluded(p, section_space)
+            continue
+        end
         if verbose
             @info("Running L2 projection tests for p = $p, section_space = $section_space")
         end
