@@ -14,7 +14,7 @@ function L2_norm(
     norm = 0.0
     inner_prod = ∫(u ∧ ★(u), dΩ)
     for element_id in 1:Forms.get_num_elements(u)
-        norm += Forms.evaluate(inner_prod, element_id)[1][1]
+        norm += only(Forms.evaluate(inner_prod, element_id)[1])
     end
 
     return sqrt(norm)
@@ -37,7 +37,7 @@ function L2_norm_per_element(
     inner_prod = ∫(u ∧ ★(u), dΩ)
     result = Vector{Float64}(undef, num_elements)
     for element_id in eachindex(result)
-        result[element_id] = sqrt(Forms.evaluate(inner_prod, element_id)[1][1])
+        result[element_id] = sqrt(only(Forms.evaluate(inner_prod, element_id)[1]))
     end
 
     return result
@@ -60,7 +60,7 @@ function Linf_norm(
 ) where {manifold_dim}
     norm = 0.0
     for element_id in 1:Forms.get_num_elements(u)
-        norm = max(norm, maximum(abs, Forms.evaluate(u, element_id, xi)[1][1]))
+        norm = max(norm, maximum(abs, only(Forms.evaluate(u, element_id, xi)[1])))
     end
 
     return norm
@@ -73,7 +73,7 @@ function Linf_norm(
     norm = 0.0
     for element_id in 1:Forms.get_num_elements(u)
         xi = Quadrature.get_nodes(Quadrature.get_element_quadrature_rule(dΩ, element_id))
-        norm = max(norm, maximum(abs, Forms.evaluate(u, element_id, xi)[1][1]))
+        norm = max(norm, maximum(abs, only(Forms.evaluate(u, element_id, xi)[1])))
     end
 
     return norm
@@ -97,7 +97,7 @@ function Linf_norm_per_element(
     num_elements = Forms.get_num_elements(u)
     result = zeros(num_elements)
     for element_id in eachindex(result)
-        result[element_id] = maximum(abs, Forms.evaluate(u, element_id, xi)[1][1])
+        result[element_id] = maximum(abs, only(Forms.evaluate(u, element_id, xi)[1]))
     end
 
     return result
@@ -111,7 +111,7 @@ function Linf_norm_per_element(
     result = zeros(num_elements)
     for element_id in eachindex(result)
         xi = Quadrature.get_nodes(Quadrature.get_element_quadrature_rule(dΩ, element_id))
-        result[element_id] = maximum(abs, Forms.evaluate(u, element_id, xi)[1][1])
+        result[element_id] = maximum(abs, only(Forms.evaluate(u, element_id, xi)[1]))
     end
 
     return result
