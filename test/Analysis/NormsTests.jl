@@ -37,7 +37,7 @@ approx_wtol(a, b) = isapprox(a, b; rtol=1e-14)
     @testset "Values" begin
         # ‖c‖₂ = |c| √|Ω|
         expected = Dict(c => abs(c) * sqrt_domain_area for c in (0.0, 1.0, -1.0, 2.5, -3.0))
-        @test @expected expected c -> L2_norm(constant_form(c), dΩ) approx_wtol
+        @test @expected expected c -> L2_norm(constant_form(c), dΩ) op = approx_wtol
 
         # ∫₀² ∫₀¹ x² dy dx = 8/3
         @test isapprox(L2_norm(linear_form, dΩ), sqrt(8 / 3); rtol=1e-14)
@@ -56,7 +56,7 @@ approx_wtol(a, b) = isapprox(a, b; rtol=1e-14)
         expected = Dict(
             a => abs(a) * L2_norm(linear_form, dΩ) for a in (-4.0, -0.5, 2.0, 10.0)
         )
-        @test @expected expected a -> L2_norm(a * linear_form, dΩ) approx_wtol
+        @test @expected expected a -> L2_norm(a * linear_form, dΩ) op = approx_wtol
 
         # Triangle inequality: ‖f + g‖ ≤ ‖f‖ + ‖g‖.
         @test L2_norm(oscillating_form + linear_form, dΩ) <=
@@ -71,7 +71,8 @@ end
             c => fill(abs(c) * sqrt(element_area), num_elements) for
             c in (0.0, 1.0, -2.0, 3.5)
         )
-        @test @expected expected c -> L2_norm_per_element(constant_form(c), dΩ) approx_wtol
+        @test @expected expected c -> L2_norm_per_element(constant_form(c), dΩ) op =
+            approx_wtol
     end
 
     @testset "Properties" begin
@@ -122,9 +123,9 @@ end
         # Absolute homogeneity.
         g = linear_form
         expected = Dict(a => abs(a) * Linf_norm(g, xi) for a in (-4.0, -0.5, 2.0))
-        @test @expected expected a -> Linf_norm(a * g, xi) approx_wtol
+        @test @expected expected a -> Linf_norm(a * g, xi) op = approx_wtol
         expected = Dict(a => abs(a) * Linf_norm(g, dΩ) for a in (-4.0, -0.5, 2.0))
-        @test @expected expected a -> Linf_norm(a * g, dΩ) approx_wtol
+        @test @expected expected a -> Linf_norm(a * g, dΩ) op = approx_wtol
 
         # Triangle inequality.
         @test Linf_norm(f + g, xi) <= Linf_norm(f, xi) + Linf_norm(g, xi)
@@ -138,8 +139,10 @@ end
 @testset "Linf norm per element" begin
     @testset "Values" begin
         expected = Dict(c => fill(abs(c), num_elements) for c in (0.0, 1.0, -2.0, 3.5))
-        @test @expected expected c -> Linf_norm_per_element(constant_form(c), xi) approx_wtol
-        @test @expected expected c -> Linf_norm_per_element(constant_form(c), dΩ) approx_wtol
+        @test @expected expected c -> Linf_norm_per_element(constant_form(c), xi) op =
+            approx_wtol
+        @test @expected expected c -> Linf_norm_per_element(constant_form(c), dΩ) op =
+            approx_wtol
 
         # On each element the maximum of |x| is the right element boundary.
         per_element = Linf_norm_per_element(linear_form, xi)
