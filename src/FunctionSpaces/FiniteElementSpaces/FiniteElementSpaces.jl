@@ -17,9 +17,7 @@ function get_component_spaces(space::AbstractFESpace)
     return space.component_spaces
 end
 
-function get_component_spaces(
-    space::AbstractFESpace{manifold_dim, 1, num_patches}
-) where {manifold_dim, num_patches}
+function get_component_spaces(space::AbstractFESpace{manifold_dim, 1}) where {manifold_dim}
     return (space,)
 end
 
@@ -298,7 +296,7 @@ function get_dofs(
     return get_dof_partition(space)[patch_id][dof_division]
 end
 
-# nitpick: these methods have no line breaks between them, or docstrings 
+# nitpick: these methods have no line breaks between them, or docstrings
 function get_interior_dofs(space::AbstractFESpace, patch_id::Int)
     return get_dofs(space, patch_id, get_manifold_dim(space), 1)
 end
@@ -373,9 +371,7 @@ function get_max_local_dim(space::AbstractFESpace)
     return max_local_dim
 end
 
-function get_max_local_dim(
-    space::AbstractFESpace{manifold_dim, 1, num_patches}
-) where {manifold_dim, num_patches}
+function get_max_local_dim(space::AbstractFESpace{manifold_dim, 1}) where {manifold_dim}
     return error("'get_max_local_dim' not implemented for $(typeof(space))")
 end
 
@@ -443,7 +439,7 @@ Get the number of elements per patch of the underlying geometry.
 - `space::AbstractFESpace`: A finite element space.
 
 # Returns
-- `::NTuple{num_patches, Int}`: The number of elements per patch.
+- `::Vector{Int}`: The number of elements per patch.
 """
 function get_num_elements_per_patch(space::AbstractFESpace)
     return Geometry.get_num_elements_per_patch(get_geometry(space))
@@ -596,8 +592,7 @@ spaces. Single-component spaces only check that `component_id` is 1, and then ca
 implement.
 
 # Arguments
-- `space::AbstractFESpace{manifold_dim, num_components, num_patches}`: A finite element
-    space.
+- `space::AbstractFESpace{manifold_dim}`: A finite element space.
 - `element_id::Int`: The indentifier of the element.
 - `xi::Points.AbstractPoints{manifold_dim}`: The coordinates at which to evaluate the
     basis functions. These coordinates are in the **canonical** domain, and thus always lie
@@ -659,11 +654,11 @@ end
 
 """
     evaluate(
-        space::AbstractFESpace{manifold_dim, num_components, num_patches},
+        space::AbstractFESpace{manifold_dim, num_components},
         element_id::Int,
         xi::Points.AbstractPoints{manifold_dim},
         nderivatives::Int=0,
-    ) where {manifold_dim, num_components, num_patches}
+    ) where {manifold_dim, num_components}
 
 Evaluate the basis functions of the finite element space `space` at the point `xi` on
 element `element_id` up to order `nderivatives`.
@@ -695,7 +690,7 @@ sum runs over the blocks in [`get_block_pattern`](@ref), giving the corresponden
 `block_id` and `(ci, co)`.
 
 # Arguments
-- `space::AbstractFESpace{manifold_dim, num_components, num_patches}`: Finite element space.
+- `space::AbstractFESpace{manifold_dim, num_components}`: Finite element space.
 - `element_id::Int`: Index of the element.
 - `xi::Points.AbstractPoints{manifold_dim}`: Point on the element in canonical coordinates.
 - `nderivatives::Int=0`: Order of the derivatives. Default is 0 (i.e., function evaluation).
@@ -704,11 +699,11 @@ sum runs over the blocks in [`get_block_pattern`](@ref), giving the corresponden
 - `evaluation::Vector{Vector{Vector{Matrix{Float64}}}}`: Values of the basis functions.
 """
 function evaluate(
-    space::AbstractFESpace{manifold_dim, num_components, num_patches},
+    space::AbstractFESpace{manifold_dim, num_components},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
     nderivatives::Int=0,
-) where {manifold_dim, num_components, num_patches}
+) where {manifold_dim, num_components}
     num_points = Points.get_num_points(xi)
     num_basis = get_num_basis(space, element_id)
     evaluations = Vector{Vector{Vector{Matrix{Float64}}}}(undef, nderivatives + 1)
@@ -755,12 +750,12 @@ end
 
 """
     evaluate(
-        space::AbstractFESpace{manifold_dim, num_components, num_patches},
+        space::AbstractFESpace{manifold_dim, num_components},
         element_id::Int,
         xi::Points.AbstractPoints{manifold_dim},
         nderivatives::Int,
         coefficients::Vector{Float64}
-    ) where {manifold_dim, num_components, num_patches}
+    ) where {manifold_dim, num_components}
 
 Evaluate the basis functions with coefficients of the finite element space `space` at the
 point `xi` on element `element_id` up to order `nderivatives`. See [`evaluate`](@ref) for
@@ -768,7 +763,7 @@ more details.
 
 
 # Arguments
-- `space::AbstractFESpace{manifold_dim, num_components, num_patches}`: Finite element space.
+- `space::AbstractFESpace{manifold_dim, num_components}`: Finite element space.
 - `element_id::Int`: Index of the element.
 - `xi::Points.AbstractPoints{manifold_dim}`: Point on the element in canonical coordinates.
 - `nderivatives::Int`: Order of the derivatives.
@@ -779,12 +774,12 @@ more details.
     nesting as [`evaluate`](@ref).
 """
 function evaluate(
-    space::AbstractFESpace{manifold_dim, num_components, num_patches},
+    space::AbstractFESpace{manifold_dim, num_components},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
     nderivatives::Int,
     coefficients::AbstractVector{Float64},
-) where {manifold_dim, num_components, num_patches}
+) where {manifold_dim, num_components}
     basis_evaluations = evaluate(space, element_id, xi, nderivatives)
     element_coefficients = coefficients[get_basis_indices(space, element_id)]
     evaluations = Vector{Vector{Vector{Vector{Float64}}}}(undef, nderivatives + 1)
@@ -821,11 +816,8 @@ end
 
 """
     _evaluate_all_at_point(
-        fem_space::AbstractFESpace{1, num_components},
-        element_id::Int,
-        xi::Float64,
-        nderivatives::Int,
-    ) where {num_components}
+        fem_space::AbstractFESpace{1}, element_id::Int, xi::Float64, nderivatives::Int
+    )
 
 Evaluates all derivatives up to order `nderivatives` for all basis functions of `fem_space`
 at a given point `xi` in the element `element_id`.
@@ -840,11 +832,8 @@ at a given point `xi` in the element `element_id`.
 - `::SparseMatrixCSC{Float64}`: Global basis functions, size = n_dofs x nderivatives+1
 """
 function _evaluate_all_at_point(
-    fem_space::AbstractFESpace{1, num_components, num_patches},
-    element_id::Int,
-    xi::Float64,
-    nderivatives::Int,
-) where {num_components, num_patches}
+    fem_space::AbstractFESpace{1}, element_id::Int, xi::Float64, nderivatives::Int
+)
     basis_eval = evaluate(
         fem_space, element_id, Points.TensorProductPoints(([xi],)), nderivatives
     )

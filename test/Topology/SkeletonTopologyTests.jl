@@ -79,10 +79,10 @@ end
 @testset "construction errors" begin
     # The skeleton of a 1D mesh would be a set of points, which is not a topology.
     @test_throws ArgumentError Topology.SkeletonTopology(
-        Topology.MeshTopology(line_grid(3), Topology.LINE, Val(3))
+        Topology.MeshTopology(line_grid(3), Topology.LINE)
     )
     @test_throws ArgumentError Topology.SkeletonTopology(
-        Topology.MeshTopology([(1, 2)], Topology.LINE, Val(1))
+        Topology.MeshTopology([(1, 2)], Topology.LINE)
     )
 end
 
@@ -395,7 +395,7 @@ end
     end
 
     @testset "structured grid: 2 × 2" begin
-        parent = Topology.MeshTopology(quad_grid(2, 2), Topology.QUAD, Val(4))
+        parent = Topology.MeshTopology(quad_grid(2, 2), Topology.QUAD)
         topology = Topology.SkeletonTopology(parent)
 
         @test Topology.get_parent_topology(topology) === parent
@@ -2031,7 +2031,7 @@ end
     end
 
     @testset "structured grid: 2 × 2 × 2" begin
-        parent = Topology.MeshTopology(hex_grid(2, 2, 2), Topology.HEX, Val(8))
+        parent = Topology.MeshTopology(hex_grid(2, 2, 2), Topology.HEX)
         topology = Topology.SkeletonTopology(parent)
 
         @test Topology.get_parent_topology(topology) === parent
@@ -2162,7 +2162,7 @@ end
 #                                     Argument errors                                      #
 ############################################################################################
 @testset "Argument errors" begin
-    hex_topology = Topology.MeshTopology(hex_grid(2, 2, 2), Topology.HEX, Val(8))
+    hex_topology = Topology.MeshTopology(hex_grid(2, 2, 2), Topology.HEX)
 
     @testset "Index bounds" begin
         skeleton = Topology.SkeletonTopology(hex_topology)

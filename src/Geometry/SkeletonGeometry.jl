@@ -1,14 +1,13 @@
-# issue(non-blocking): the type parameters in the docstring header (`T`, `PG`) don't match
-# the 8 type parameters of the struct.
 """
-    SkeletonGeometry{manifold_dim, image_dim, num_patches, T, PG} <:
-           AbstractGeometry{manifold_dim, image_dim, num_patches}
+    SkeletonGeometry{manifold_dim, image_dim, PT, manifold_dim_parent, PTP, PG} <:
+        AbstractGeometry{manifold_dim, image_dim}
 
 Contains the geometry of the skeleton of its `parent_geometry`, as well as the `topology`
 of the skeleton.
 
 # Fields
-- `topology::T`: Skeleton topology, see [`Topology.SkeletonTopology`](@ref).
+- `topology::Topology.SkeletonTopology{manifold_dim, PT, manifold_dim_parent, PTP}`:
+    Skeleton topology, see [`Topology.SkeletonTopology`](@ref).
 - `parent_geometry::PG`: The provided geometry of which to obtain the skeleton.
 
 # Constructors
@@ -17,26 +16,12 @@ of the skeleton.
     ) where {
         parent_manifold_dim,
         image_dim,
-        parent_num_patches,
-        PG <: AbstractGeometry{parent_manifold_dim, image_dim, parent_num_patches},
+        PG <: AbstractGeometry{parent_manifold_dim, image_dim},
     }`: General constructor.
 """
-# issue(non-blocking): there is no `Base.eltype` for `SkeletonGeometry`, so it falls back to
-# `Any` and the default `VT` of `get_vertex_coordinates`/`get_edge_coordinates` will fail
-# with `zero(::Any)`. Can we forward it to the parent geometry?
-struct SkeletonGeometry{
-    manifold_dim,
-    image_dim,
-    num_patches,
-    PT,
-    manifold_dim_parent,
-    num_patches_parent,
-    PTP,
-    PG,
-} <: AbstractGeometry{manifold_dim, image_dim, num_patches}
-    topology::Topology.SkeletonTopology{
-        manifold_dim, num_patches, PT, manifold_dim_parent, num_patches_parent, PTP
-    }
+struct SkeletonGeometry{manifold_dim, image_dim, PT, manifold_dim_parent, PTP, PG} <:
+       AbstractGeometry{manifold_dim, image_dim}
+    topology::Topology.SkeletonTopology{manifold_dim, PT, manifold_dim_parent, PTP}
     parent_geometry::PG
 
     function SkeletonGeometry(
@@ -44,34 +29,30 @@ struct SkeletonGeometry{
     ) where {
         parent_manifold_dim,
         image_dim,
-        num_patches_parent,
-        PG <: AbstractGeometry{parent_manifold_dim, image_dim, num_patches_parent},
+        PG <: AbstractGeometry{parent_manifold_dim, image_dim},
     }
         manifold_dim = parent_manifold_dim - 1
         topology = Topology.SkeletonTopology(Geometry.get_topology(parent_geometry))
         patch = Topology.get_topological_patch(topology)
-        # thought: `num_patches` is a runtime value used as a type parameter, so this
-        # constructor is not inferable, right? Also, `ntuple(num_patches)` in
-        # `get_num_elements_per_patch` does not unroll for larger meshes with high
-        # num_patches, and every mesh size triggers recompilation. Maybe use a function
-        # barrier, or drop `num_patches` as a type parameter for skeletons? This goes in the
-        # direction of what we discussed, I think. Is this the skeleton instability you
-        # mentioned?
-        num_patches = Topology.get_num_patches(topology)
 
         return new{
             manifold_dim,
             image_dim,
-            num_patches,
             typeof(patch),
             parent_manifold_dim,
-            get_num_patches(parent_geometry),
             typeof(Topology.get_topological_patch(Geometry.get_topology(parent_geometry))),
             PG,
         }(
             topology, parent_geometry
         )
     end
+end
+
+# The eltype for SkeletonGeometry is the same as for the parent geometry.
+function Base.eltype(
+    ::Type{SkeletonGeometry{manifold_dim, image_dim, PT, manifold_dim_parent, PTP, PG}}
+) where {manifold_dim, image_dim, PT, manifold_dim_parent, PTP, PG}
+    return eltype(PG)
 end
 
 # note: skeletons have no `get_element_lengths`, `get_element_measure` or
@@ -82,10 +63,8 @@ function get_parent_geometry(geometry::SkeletonGeometry)
 end
 
 function get_parent_elements(
-    geometry::SkeletonGeometry{patch_dim, image_dim, num_patches},
-    patch_id::Int,
-    local_element_id::Int,
-) where {patch_dim, image_dim, num_patches}
+    geometry::SkeletonGeometry{patch_dim}, patch_id::Int, local_element_id::Int
+) where {patch_dim}
     # Get the parents of the patch, i.e., the patches in the parent geometry
     # where the current patch with patch_id lies
     # suggestion(non-blocking): this is called on every `evaluate`/`jacobian`/`hessian`, and
@@ -117,9 +96,7 @@ function get_parent_elements(
     return parent_elements_ids, patch_parents
 end
 
-function get_parent_elements(
-    geometry::SkeletonGeometry{patch_dim, image_dim, num_patches}, element_id::Int
-) where {patch_dim, image_dim, num_patches}
+function get_parent_elements(geometry::SkeletonGeometry, element_id::Int)
     patch_id, local_element_id = get_patch_and_local_element_id(geometry, element_id)
 
     return get_parent_elements(geometry, patch_id, local_element_id)
@@ -209,8 +186,8 @@ function get_elements(
 end
 
 function get_num_elements(
-    geometry::SkeletonGeometry{manifold_dim, image_dim, num_patches}, patch_id::Int
-) where {manifold_dim, image_dim, num_patches}
+    geometry::SkeletonGeometry{manifold_dim}, patch_id::Int
+) where {manifold_dim}
     # Get the current patch parents, i.e., the patches in the parent geometry that contain
     # the current patch. Since all parents must have the same elements on the current patch
     # of the skeleton, we can just pick any parent patch. We pick the first one.
@@ -231,11 +208,11 @@ function get_num_elements(geometry::SkeletonGeometry)
 end
 
 function get_num_elements_per_patch(
-    geometry::SkeletonGeometry{manifold_dim, image_dim, num_patches}
-) where {manifold_dim, image_dim, num_patches}
-    return ntuple(num_patches) do patch_id
-        return get_num_elements(geometry, patch_id)
-    end
+    geometry::SkeletonGeometry{manifold_dim, image_dim}
+) where {manifold_dim, image_dim}
+    return [
+        get_num_elements(geometry, patch_id) for patch_id in 1:get_num_patches(geometry)
+    ]
 end
 
 function evaluate(

@@ -111,7 +111,7 @@ function test_direct_sum_space(breakpoints)
     num_basis_B1 = FunctionSpaces.get_num_basis(B1)
     num_basis_B2 = FunctionSpaces.get_num_basis(B2)
     num_basis_D1 = num_basis_B1 + num_basis_B2
-    basic_tests(D1, (1, 2, 1, (B1, B2), (num_elements_B1,), num_basis_D1, num_elements_B1))
+    basic_tests(D1, (1, 2, 1, (B1, B2), [num_elements_B1], num_basis_D1, num_elements_B1))
 
     xi = Points.TensorProductPoints(([0.0, 0.5, 1.0],))
     for element_id in 1:num_elements_B1
@@ -125,7 +125,7 @@ function test_direct_sum_space(breakpoints)
     GB = FunctionSpaces.GTBSplineSpace((B1, B2), [1, -1])
     D2 = FunctionSpaces.DirectSumSpace((GB, GB))
     num_basis_D2 = 2 * FunctionSpaces.get_num_basis(GB)
-    elems_per_patch_D2 = (num_elements_B1, num_elements_B2)
+    elems_per_patch_D2 = [num_elements_B1, num_elements_B2]
     num_elems_D2 = sum(elems_per_patch_D2)
     basic_tests(D2, (1, 2, 2, (GB, GB), elems_per_patch_D2, num_basis_D2, num_elems_D2))
 
@@ -146,7 +146,7 @@ function test_direct_sum_space(breakpoints)
         FunctionSpaces.get_num_basis(TP3)
     num_elements_TP1 = num_elements_B1^2
     num_elems_D3 = num_elements_TP1
-    basic_tests(D3, (2, 3, 1, (TP1, TP2, TP3), (num_elems_D3,), num_basis_D3, num_elems_D3))
+    basic_tests(D3, (2, 3, 1, (TP1, TP2, TP3), [num_elems_D3], num_basis_D3, num_elems_D3))
 
     xi = Points.TensorProductPoints(([0.0, 0.5, 1.0], [0.1, 0.7]))
     for element_id in 1:num_elems_D3
@@ -172,7 +172,7 @@ function test_direct_sum_space(breakpoints)
 
     num_basis_D5 = FunctionSpaces.get_num_basis(TP6)
     num_elems_D5 = num_elements_TP6
-    basic_tests(D5, (3, 1, 1, (TP6,), (num_elems_D5,), num_basis_D5, num_elems_D5))
+    basic_tests(D5, (3, 1, 1, (TP6,), [num_elems_D5], num_basis_D5, num_elems_D5))
 
     test_direct_sum_evaluation(D5, (TP6,), num_elems_D5, xi, 1)
     # Single-component direct sums do not need an explicit component.

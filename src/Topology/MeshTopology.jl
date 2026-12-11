@@ -2,8 +2,8 @@
 #                                        Structure                                         #
 ############################################################################################
 """
-    MeshTopology{manifold_dim, num_patches, PT} <:
-       AbstractTopology{manifold_dim, num_patches, PT}
+    MeshTopology{manifold_dim, PT} <:
+       AbstractTopology{manifold_dim, PT}
 
 Topological structure of a collection of patches (of equal shape) forming a mesh.
 
@@ -12,18 +12,15 @@ Topological structure of a collection of patches (of equal shape) forming a mesh
 - `MeshTopology(
         patches::Vector{NTuple{num_patch_vertices, Int}},
         topological_patch::AbstractPatch{1, num_patch_vertices},
-        ::Val{num_patches},
-    ) where {num_patch_vertices, num_patches}`: Constructor for 1D topologies.
+    ) where {num_patch_vertices}`: Constructor for 1D topologies.
 - `MeshTopology(
         patches::Vector{NTuple{num_patch_vertices, Int}},
         topological_patch::AbstractPatch{2, num_patch_vertices},
-        ::Val{num_patches},
-    ) where {num_patch_vertices, num_patches}`: Constructor for 2D topologies.
+    ) where {num_patch_vertices}`: Constructor for 2D topologies.
 - `MeshTopology(
         patches::Vector{NTuple{num_patch_vertices, Int}},
         topological_patch::AbstractPatch{3, num_patch_vertices},
-        ::Val{num_patches},
-    ) where {num_patch_vertices, num_patches}`: Constructor for 3D topologies.
+    ) where {num_patch_vertices}`: Constructor for 3D topologies.
 
 # Examples
 Two (topological) squares, side-by-side, both oriented in the same way:
@@ -64,10 +61,9 @@ true
     topological dimension.
 
 # Type parameters
-- `manifold_dim`, `num_patches`, `PT`: See [`AbstractTopology`](@ref) for more details.
+- `manifold_dim`, `PT`: See [`AbstractTopology`](@ref) for more details.
 """
-struct MeshTopology{manifold_dim, num_patches, PT} <:
-       AbstractTopology{manifold_dim, num_patches, PT}
+struct MeshTopology{manifold_dim, PT} <: AbstractTopology{manifold_dim, PT}
     topological_patch::PT
     incidence_relations::Vector{Vector{Vector{Vector{Int}}}}
     num_geometric_objects::Vector{Int}
@@ -75,10 +71,9 @@ struct MeshTopology{manifold_dim, num_patches, PT} <:
     function MeshTopology(
         patches::Vector{NTuple{num_patch_vertices, Int}},
         topological_patch::AbstractPatch{1, num_patch_vertices},
-        ::Val{num_patches},
-    ) where {num_patch_vertices, num_patches}
-        num_vertices, patch2vertex, vertex2patch = _process_vertices(
-            patches, topological_patch, num_patches
+    ) where {num_patch_vertices}
+        num_vertices, patch2vertex, vertex2patch, num_patches = _process_vertices(
+            patches, topological_patch
         )
 
         # nitpick: the same `self_ir` vector is shared by all diagonal entries (here and in
@@ -92,7 +87,7 @@ struct MeshTopology{manifold_dim, num_patches, PT} <:
             [self_ir, collect.(vertex2patch._v)], [collect.(patch2vertex._v), self_ir]
         ]
 
-        return new{1, num_patches, typeof(topological_patch)}(
+        return new{1, typeof(topological_patch)}(
             topological_patch, incidence_relations, num_geometric_objects
         )
     end
@@ -100,10 +95,9 @@ struct MeshTopology{manifold_dim, num_patches, PT} <:
     function MeshTopology(
         patches::Vector{NTuple{num_patch_vertices, Int}},
         topological_patch::AbstractPatch{2, num_patch_vertices},
-        ::Val{num_patches},
-    ) where {num_patch_vertices, num_patches}
-        num_vertices, patch2vertex, vertex2patch = _process_vertices(
-            patches, topological_patch, num_patches
+    ) where {num_patch_vertices}
+        num_vertices, patch2vertex, vertex2patch, num_patches = _process_vertices(
+            patches, topological_patch
         )
 
         num_faces, face2vertex, vertex2face, patch2face, face2patch = _process_facets(
@@ -118,7 +112,7 @@ struct MeshTopology{manifold_dim, num_patches, PT} <:
             [patch2vertex._v, patch2face._v, self_ir],
         ]
 
-        return new{2, num_patches, typeof(topological_patch)}(
+        return new{2, typeof(topological_patch)}(
             topological_patch, incidence_relations, num_geometric_objects
         )
     end
@@ -126,10 +120,9 @@ struct MeshTopology{manifold_dim, num_patches, PT} <:
     function MeshTopology(
         patches::Vector{NTuple{num_patch_vertices, Int}},
         topological_patch::AbstractPatch{3, num_patch_vertices},
-        ::Val{num_patches},
-    ) where {num_patch_vertices, num_patches}
-        num_vertices, patch2vertex, vertex2patch = _process_vertices(
-            patches, topological_patch, num_patches
+    ) where {num_patch_vertices}
+        num_vertices, patch2vertex, vertex2patch, num_patches = _process_vertices(
+            patches, topological_patch
         )
 
         num_faces, face2vertex, vertex2face, patch2face, face2patch = _process_facets(
@@ -149,7 +142,7 @@ struct MeshTopology{manifold_dim, num_patches, PT} <:
             [patch2vertex._v, patch2edge._v, patch2face._v, self_ir],
         ]
 
-        return new{3, num_patches, typeof(topological_patch)}(
+        return new{3, typeof(topological_patch)}(
             topological_patch, incidence_relations, num_geometric_objects
         )
     end
@@ -161,7 +154,7 @@ function MeshTopology(
 ) where {num_patches, num_patch_vertices, manifold_dim}
     # We have to turn the patches into a vector for MeshCore
     patches_vec = [patch_i for patch_i in patches]
-    return MeshTopology(patches_vec, topological_patch, Val(num_patches))
+    return MeshTopology(patches_vec, topological_patch)
 end
 
 #(issue: docstring does not match the method signature)
@@ -169,7 +162,7 @@ end
     _process_vertices(patches, topological_patch)
 
 Process the given `patches` of `topological_patch` to obtain the incidence relations between
-vertices and patches. Used when constructing a [`MeshTopology`](@ref) with manifold_dim 1 (suggestion: `manifold_dim`)
+vertices and patches. Used when constructing a [`MeshTopology`](@ref) with `manifold_dim` 1
 or larger.
 
 In table 1 of [Krysl2021](@cite) (for a 3D topology), this computes (3, 0) and (0, 3).
@@ -177,19 +170,15 @@ In table 1 of [Krysl2021](@cite) (for a 3D topology), this computes (3, 0) and (
 function _process_vertices(
     patches::Vector{NTuple{num_patch_vertices, Int}},
     topological_patch::AbstractPatch{manifold_dim, num_patch_vertices},
-    num_patches::Int,
 ) where {manifold_dim, num_patch_vertices}
-    # issue(non-blocking): an empty mesh (`num_patches == 0`) gets a `BoundsError` from deep
-    # inside MeshCore; an `ArgumentError` here would be clearer.
-    if length(patches) != num_patches
+    num_patches = length(patches)
+    if num_patches <= 0
         throw(
             ArgumentError(
                 LazyString(
                     "The given number of patches: ",
                     num_patches,
-                    ", should match the length of the provided vector of patch vertices: ",
-                    length(patches),
-                    ".",
+                    ", should be larger than 0.",
                 ),
             ),
         )
@@ -235,14 +224,13 @@ function _process_vertices(
                     "All vertices must be consecutively numbered starting at 1. However, ",
                     "vertices ",
                     join(disconnected_vertices, ", ", " and "),
-                    # typo: mising -> missing
-                    " are not connected to any patch and thus mising.",
+                    " are not connected to any patch and thus missing.",
                 ),
             ),
         )
     end
 
-    return num_vertices, patch2vertex, vertex2patch
+    return num_vertices, patch2vertex, vertex2patch, num_patches
 end
 
 """
@@ -441,7 +429,7 @@ function tensor_product_topology(
         end
     end
 
-    return MeshTopology(patches, patch, Val(num_patches))
+    return MeshTopology(patches, patch)
 end
 
 tensor_product_topology(factors::AbstractTopology...) = tensor_product_topology(factors)

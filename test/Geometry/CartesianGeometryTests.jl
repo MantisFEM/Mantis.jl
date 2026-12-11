@@ -68,7 +68,7 @@ end
         @test Geometry.get_num_patches(geometry) == 1
         @test eltype(geometry) == Int64
         @test Geometry.get_num_elements(geometry) == 1
-        @test Geometry.get_num_elements_per_patch(geometry) == (1,)
+        @test Geometry.get_num_elements_per_patch(geometry) == [1]
         @test TensorProducts.get_num_objects(geometry) == 1
         @test Geometry.get_factor_manifold_indices(geometry) == ((1,),)
         xi = Points.TensorProductPoints((LinRange(0.0, 1.0, 3),))
@@ -172,7 +172,7 @@ end
         @test Geometry.get_num_patches(geometry) == 1
         @test eltype(geometry) == Float64
         @test Geometry.get_num_elements(geometry) == 4
-        @test Geometry.get_num_elements_per_patch(geometry) == (4,)
+        @test Geometry.get_num_elements_per_patch(geometry) == [4]
         @test TensorProducts.get_num_objects(geometry) == 4
         @test Geometry.get_factor_manifold_indices(geometry) == ((1,),)
         xi = Points.TensorProductPoints((LinRange(0.0, 1.0, 3),))
@@ -303,7 +303,7 @@ end
         @test Geometry.get_num_patches(geometry) == 3
         @test eltype(geometry) == Float64
         @test Geometry.get_num_elements(geometry) == 6
-        @test Geometry.get_num_elements_per_patch(geometry) == (2, 3, 1)
+        @test Geometry.get_num_elements_per_patch(geometry) == [2, 3, 1]
         @test TensorProducts.get_num_objects(geometry) == 6
         @test Geometry.get_factor_manifold_indices(geometry) == ((1,),)
         xi = Points.TensorProductPoints((LinRange(0.0, 1.0, 3),))
@@ -1038,7 +1038,7 @@ end
         @test Geometry.get_breakpoints_per_dim(geometry, 1, 1) == [0.0, 1.0]
         @test Geometry.get_breakpoint(geometry, 1, 1, 1) == 0.0
         # Patch i has i elements.
-        @test Geometry.get_num_elements_per_patch(geometry) == Tuple(1:100)
+        @test Geometry.get_num_elements_per_patch(geometry) == collect(1:100)
         @test @expected Dict(patch_id => patch_id for patch_id in 1:100) k ->
             Geometry.get_num_elements(geometry, k)
         @test @expected Dict(patch_id => (patch_id,) for patch_id in 1:100) k ->
@@ -1075,7 +1075,7 @@ end
         @test Geometry.get_num_patches(geometry) == 1
         @test eltype(geometry) == Float64
         @test Geometry.get_num_elements(geometry) == 8
-        @test Geometry.get_num_elements_per_patch(geometry) == (8,)
+        @test Geometry.get_num_elements_per_patch(geometry) == [8]
         @test TensorProducts.get_num_objects(geometry) == 8
         @test Geometry.get_factor_manifold_indices(geometry) == ((1,), (2,))
         xi = Points.TensorProductPoints((LinRange(0.0, 1.0, 3), LinRange(0.0, 1.0, 2)))
@@ -1374,7 +1374,7 @@ end
         @test Geometry.get_num_patches(geometry) == 2
         @test eltype(geometry) == Float64
         @test Geometry.get_num_elements(geometry) == 474
-        @test Geometry.get_num_elements_per_patch(geometry) == (450, 24)
+        @test Geometry.get_num_elements_per_patch(geometry) == [450, 24]
         @test TensorProducts.get_num_objects(geometry) == 474
         @test Geometry.get_factor_manifold_indices(geometry) == ((1,), (2,))
         xi = Points.TensorProductPoints((LinRange(0.0, 1.0, 3), LinRange(0.0, 1.0, 2)))
@@ -2444,7 +2444,7 @@ end
         @test Geometry.get_num_patches(geometry) == 2
         @test eltype(geometry) == Float64
         @test Geometry.get_num_elements(geometry) == 23
-        @test Geometry.get_num_elements_per_patch(geometry) == (8, 15)
+        @test Geometry.get_num_elements_per_patch(geometry) == [8, 15]
         @test TensorProducts.get_num_objects(geometry) == 23
         @test Geometry.get_factor_manifold_indices(geometry) == ((1,), (2,))
         xi = Points.TensorProductPoints((LinRange(0.0, 1.0, 3), LinRange(0.0, 1.0, 2)))
@@ -3175,7 +3175,7 @@ end
         @test Geometry.get_num_patches(geometry) == 1
         @test eltype(geometry) == Float64
         @test Geometry.get_num_elements(geometry) == 6
-        @test Geometry.get_num_elements_per_patch(geometry) == (6,)
+        @test Geometry.get_num_elements_per_patch(geometry) == [6]
         @test TensorProducts.get_num_objects(geometry) == 6
         @test Geometry.get_factor_manifold_indices(geometry) == ((1,), (2,))
         xi = Points.TensorProductPoints((LinRange(0.0, 1.0, 3), LinRange(0.0, 1.0, 2)))
@@ -3473,7 +3473,7 @@ end
         @test Geometry.get_num_patches(geometry) == 1
         @test eltype(geometry) == Float64
         @test Geometry.get_num_elements(geometry) == 12
-        @test Geometry.get_num_elements_per_patch(geometry) == (12,)
+        @test Geometry.get_num_elements_per_patch(geometry) == [12]
         @test TensorProducts.get_num_objects(geometry) == 12
         @test Geometry.get_factor_manifold_indices(geometry) == ((1,), (2,), (3,))
         xi = Points.TensorProductPoints((
@@ -4244,7 +4244,7 @@ end
         @test Geometry.get_num_patches(geometry) == 1
         @test eltype(geometry) == Int64
         @test Geometry.get_num_elements(geometry) == 1
-        @test Geometry.get_num_elements_per_patch(geometry) == (1,)
+        @test Geometry.get_num_elements_per_patch(geometry) == [1]
         @test TensorProducts.get_num_objects(geometry) == 1
         @test Geometry.get_factor_manifold_indices(geometry) == ((1,), (2,), (3,))
         xi = Points.TensorProductPoints((
@@ -4608,7 +4608,7 @@ end
         @test Geometry.get_num_patches(geometry) == 1
         @test eltype(geometry) == Float64
         @test Geometry.get_num_elements(geometry) == 24
-        @test Geometry.get_num_elements_per_patch(geometry) == (24,)
+        @test Geometry.get_num_elements_per_patch(geometry) == [24]
         @test TensorProducts.get_num_objects(geometry) == 24
         @test Geometry.get_factor_manifold_indices(geometry) == ((1,), (2,), (3,))
         xi = Points.TensorProductPoints((
@@ -5306,7 +5306,7 @@ end
         @test Geometry.get_num_patches(geometry) == 2
         @test eltype(geometry) == Float64
         @test Geometry.get_num_elements(geometry) == 24
-        @test Geometry.get_num_elements_per_patch(geometry) == (12, 12)
+        @test Geometry.get_num_elements_per_patch(geometry) == [12, 12]
         @test TensorProducts.get_num_objects(geometry) == 24
         @test Geometry.get_factor_manifold_indices(geometry) == ((1,), (2,), (3,))
         xi = Points.TensorProductPoints((
@@ -5979,7 +5979,7 @@ end
         @test Geometry.get_num_patches(geometry) == 2
         @test eltype(geometry) == Float64
         @test Geometry.get_num_elements(geometry) == 6
-        @test Geometry.get_num_elements_per_patch(geometry) == (4, 2)
+        @test Geometry.get_num_elements_per_patch(geometry) == [4, 2]
         @test TensorProducts.get_num_objects(geometry) == 6
         @test Geometry.get_factor_manifold_indices(geometry) == ((1,), (2,), (3,))
         xi = Points.TensorProductPoints((

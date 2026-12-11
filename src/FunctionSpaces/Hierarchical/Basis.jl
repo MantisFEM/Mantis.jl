@@ -75,13 +75,13 @@ function _check_levels(geometry::Geometry.HierarchicalGeometry, spaces::Abstract
     for (l, space) in enumerate(spaces)
         # The elements of the hierarchical geometry index the elements of the spaces, so
         # both have to be built on the same level-wise geometries.
-        if !(get_parametric_geometry(space) === Geometry.get_level_geometry(geometry, l))
+        if !(get_parametric_geometry(space) == Geometry.get_level_geometry(geometry, l))
             return throw(
                 ArgumentError(
                     LazyString(
                         "The parametric geometry of the space and the geometry on level ",
                         l,
-                        " should be the same object in memory.",
+                        " should be the same.",
                     ),
                 ),
             )

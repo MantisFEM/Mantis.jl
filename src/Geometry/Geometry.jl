@@ -14,7 +14,7 @@ using ..TensorProducts
 import ..Topology
 
 """
-    AbstractGeometry{manifold_dim, image_dim, num_patches}
+    AbstractGeometry{manifold_dim, image_dim}
 
 Supertype for all geometries.
 
@@ -24,58 +24,31 @@ Supertype for all geometries.
 - `image_dim`: Embedding dimension of the geometry. For example, a planar geometry will
     have a `manifold_dim` and `image_dim` of 2. But a surface embedded in 3D will have a
     `manifold_dim` of 2 and an `image_dim` of 3.
-(typo: number of patch -> number of patches)
-- `num_patches`: The number of patch that constitute the geometry. There can be many
-    elements on one patch, but a single patch is always structured as a tensorial cube. The
-    multi-patch setting allows for an unstructured connecting of the patches, allowing more
-    general geometries to be described.
 """
-abstract type AbstractGeometry{manifold_dim, image_dim, num_patches} end
+abstract type AbstractGeometry{manifold_dim, image_dim} end
 
 """
-    get_manifold_dim(::AbstractGeometry{manifold_dim, image_dim, num_patches})
+    get_manifold_dim(::AbstractGeometry{manifold_dim})
 
 Returns the dimensions of the domain manifold of a given geometry.
-
-# Arguments
-- `::AbstractGeometry{manifold_dim, image_dim, num_patches}`: The geometry being used.
-
-# Returns
-- `::Int`: The domain manifold dimension.
 """
-get_manifold_dim(
-    ::AbstractGeometry{manifold_dim, image_dim, num_patches}
-) where {manifold_dim, image_dim, num_patches} = manifold_dim
+get_manifold_dim(::AbstractGeometry{manifold_dim}) where {manifold_dim} = manifold_dim
 
 """
-    get_image_dim(::AbstractGeometry{manifold_dim, image_dim, num_patches})
+    get_image_dim(::AbstractGeometry{manifold_dim, image_dim})
 
 Returns the dimensions of the image manifold of a given geometry.
-
-# Arguments
-- `::AbstractGeometry{manifold_dim, image_dim, num_patches}`: The geometry being used.
-
-# Returns
-- `::Int`: The image manifold dimension.
 """
-get_image_dim(
-    ::AbstractGeometry{manifold_dim, image_dim, num_patches}
-) where {manifold_dim, image_dim, num_patches} = image_dim
+get_image_dim(::AbstractGeometry{manifold_dim, image_dim}) where {manifold_dim, image_dim} =
+    image_dim
 
 """
     get_num_patches(::AbstractGeometry{manifold_dim, image_dim, num_patches})
 
 Returns the number of patches in a given geometry.
-
-# Arguments
-- `::AbstractGeometry{manifold_dim, image_dim, num_patches}`: The geometry being used.
-
-# Returns
-- `::Int`: The number of patches in the geometry.
 """
-get_num_patches(
-    ::AbstractGeometry{manifold_dim, image_dim, num_patches}
-) where {manifold_dim, image_dim, num_patches} = num_patches
+get_num_patches(geometry::AbstractGeometry) =
+    Topology.get_num_patches(get_topology(geometry))
 
 """
     get_topology(geometry::AbstractGeometry)
@@ -108,8 +81,14 @@ Get the ID of the patch to which the specified global element belongs.
     `geometry`.
 """
 function get_patch_id(geometry::AbstractGeometry, element_id::Int)
+    num_patches = get_num_patches(geometry)
+
+    if num_patches == 1 && element_id <= get_num_elements(geometry)
+        return 1
+    end
+
     num_cumulative_elements = 0
-    for patch_id in 1:get_num_patches(geometry)
+    for patch_id in 1:num_patches
         num_cumulative_elements += get_num_elements(geometry, patch_id)
         if element_id <= num_cumulative_elements
             return patch_id
@@ -126,26 +105,6 @@ function get_patch_id(geometry::AbstractGeometry, element_id::Int)
             ),
         ),
     )
-end
-
-function get_patch_id(
-    geometry::AbstractGeometry{manifold_dim, image_dim, 1}, element_id::Int
-) where {manifold_dim, image_dim}
-    if element_id <= get_num_elements(geometry)
-        return 1
-    else
-        throw(
-            ArgumentError(
-                LazyString(
-                    "Element ID ",
-                    element_id,
-                    " exceeds the total number of elements (",
-                    get_num_elements(geometry),
-                    ") in the geometry.",
-                ),
-            ),
-        )
-    end
 end
 
 """
@@ -173,9 +132,15 @@ Get the constituent patch ID and local element ID for the specified global eleme
     `geometry`.
 """
 function get_patch_and_local_element_id(geometry::AbstractGeometry, element_id::Int)
+    num_patches = get_num_patches(geometry)
+
+    if num_patches == 1 && element_id <= get_num_elements(geometry)
+        return 1, element_id
+    end
+
     num_cumulative_elements = 0
     local_element_id = element_id
-    for patch_id in 1:get_num_patches(geometry)
+    for patch_id in 1:num_patches
         num_element_patch_i = get_num_elements(geometry, patch_id)
         num_cumulative_elements += num_element_patch_i
 
@@ -199,26 +164,6 @@ function get_patch_and_local_element_id(geometry::AbstractGeometry, element_id::
             ),
         ),
     )
-end
-
-function get_patch_and_local_element_id(
-    geometry::AbstractGeometry{manifold_dim, image_dim, 1}, element_id::Int
-) where {manifold_dim, image_dim}
-    if element_id <= get_num_elements(geometry)
-        return 1, element_id
-    else
-        throw(
-            ArgumentError(
-                LazyString(
-                    "Element ID ",
-                    element_id,
-                    " exceeds the total number of elements (",
-                    get_num_elements(geometry),
-                    ") in the geometry.",
-                ),
-            ),
-        )
-    end
 end
 
 """
@@ -315,7 +260,7 @@ Returns the number of elements in each patch of `geometry`.
 - `geometry::AbstractGeometry`: The geometry being used.
 
 # Returns
-- `::NTuple{num_patches, Int}`: The number of elements per patch in the geometry.
+- `::Vector{Int}`: The number of elements per patch in the geometry.
 
 # Notes
 This method is used as a fallback if there isn't a more specific method to be used. The
@@ -351,9 +296,7 @@ function get_element_measure(geometry::AbstractGeometry, element_id::Int)
 end
 
 """
-    get_element_lengths(
-        geometry::AbstractGeometry{manifold_dim, image_dim, num_patches}, element_id::Int,
-    ) where {manifold_dim, image_dim, num_patches}
+    get_element_lengths(geometry::AbstractGeometry, element_id::Int)
 
 Computes the length, in each manifold dimension, of the element given by `element_id` in
 `geometry`.
@@ -369,16 +312,12 @@ Computes the length, in each manifold dimension, of the element given by `elemen
 There is no generic fallback for this method. It should be implemented for each concrete
 geometry type.
 """
-function get_element_lengths(
-    geometry::AbstractGeometry{manifold_dim, image_dim, num_patches}, element_id::Int
-) where {manifold_dim, image_dim, num_patches}
+function get_element_lengths(geometry::AbstractGeometry, element_id::Int)
     return throw(MethodError(get_element_lengths, (geometry, element_id)))
 end
 
 """
-    get_element_vertices(
-        geometry::AbstractGeometry{manifold_dim, image_dim, num_patches}, element_id::Int,
-    ) where {manifold_dim, image_dim, num_patches}
+    get_element_vertices(geometry::AbstractGeometry, element_id::Int)
 
 Computes the vertices, in each manifold dimension, of the element given by `element_id` in
 `geometry`.
@@ -396,24 +335,22 @@ Computes the vertices, in each manifold dimension, of the element given by `elem
 There is no generic fallback for this method. It should be implemented for each concrete
 geometry type.
 """
-function get_element_vertices(
-    geometry::AbstractGeometry{manifold_dim, image_dim, num_patches}, element_id::Int
-) where {manifold_dim, image_dim, num_patches}
+function get_element_vertices(geometry::AbstractGeometry, element_id::Int)
     return throw(MethodError(get_element_vertices, (geometry, element_id)))
 end
 
 """
     evaluate(
-        geometry::AbstractGeometry{manifold_dim, image_dim, num_patches},
+        geometry::AbstractGeometry{manifold_dim},
         element_id::Int,
         xi::Points.AbstractPoints{manifold_dim},
-    ) where {manifold_dim, image_dim, num_patches}
+    ) where {manifold_dim}
 
 Computes the coordinates of the physical points, given the canonical points `xi`, on
 the element identified by `element_id` of a given `geometry`.
 
 # Arguments
-- `geometry::AbstractGeometry{manifold_dim, image_dim, num_patches}`: The geometry being evaluated.
+- `geometry::AbstractGeometry{manifold_dim}`: The geometry being evaluated.
 - `element_id::Int`: The global element id.
 - `xi::Points.AbstractPoints{manifold_dim}`: The points in the canonical domain at which to
     evaluate the geometry.
@@ -427,25 +364,25 @@ There is no generic fallback for this method. It should be implemented for each 
 geometry type.
 """
 function evaluate(
-    geometry::AbstractGeometry{manifold_dim, image_dim, num_patches},
+    geometry::AbstractGeometry{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches}
+) where {manifold_dim}
     return throw(MethodError(evaluate, (geometry, element_id, xi)))
 end
 
 """
     jacobian(
-        geometry::AbstractGeometry{manifold_dim, image_dim, num_patches},
+        geometry::AbstractGeometry{manifold_dim},
         element_id::Int,
         xi::Points.AbstractPoints{manifold_dim},
-    ) where {manifold_dim, image_dim, num_patches}
+    ) where {manifold_dim}
 
 Computes the jacobian at the physical points, given the canonical points `xi,` on the
 element identified by `element_id` of a given `geometry`.
 
 # Arguments
-- `geometry::AbstractGeometry{manifold_dim, image_dim, num_patches}`: The geometry being used.
+- `geometry::AbstractGeometry{manifold_dim}`: The geometry being used.
 - `element_id::Int`: The global element id.
 - `xi::Points.AbstractPoints{manifold_dim}`: The points in the canonical domain to evaluate
     the jacobian at.
@@ -460,25 +397,25 @@ There is no generic fallback for this method. It should be implemented for each 
 geometry type.
 """
 function jacobian(
-    geometry::AbstractGeometry{manifold_dim, image_dim, num_patches},
+    geometry::AbstractGeometry{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches}
+) where {manifold_dim}
     return throw(MethodError(jacobian, (geometry, element_id, xi)))
 end
 
 """
     hessian(
-        geometry::AbstractGeometry{manifold_dim, image_dim, num_patches},
+        geometry::AbstractGeometry{manifold_dim},
         element_id::Int,
         xi::Points.AbstractPoints{manifold_dim},
-    ) where {manifold_dim, image_dim, num_patches}
+    ) where {manifold_dim}
 
 Computes the hessian at the physical points, given the canonical points `xi,` on the
 element identified by `element_id` of a given `geometry`.
 
 # Arguments
-- `geometry::AbstractGeometry{manifold_dim, image_dim, num_patches}`: The geometry being used.
+- `geometry::AbstractGeometry{manifold_dim}`: The geometry being used.
 - `element_id::Int`: The global element id.
 - `xi::Points.AbstractPoints{manifold_dim}`: The points in the canonical domain to evaluate
     the hessian at.
@@ -495,10 +432,10 @@ There is no generic fallback for this method. It should be implemented for each 
 geometry type.
 """
 function hessian(
-    geometry::AbstractGeometry{manifold_dim, image_dim, num_patches},
+    geometry::AbstractGeometry{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches}
+) where {manifold_dim}
     return throw(MethodError(hessian, (geometry, element_id, xi)))
 end
 

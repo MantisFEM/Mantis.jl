@@ -51,6 +51,17 @@ function TensorProduct(tp1::TensorProduct, tp2::TensorProduct)
     return TensorProduct(get_factors(tp1)..., get_factors(tp2)...)
 end
 
+function Base.hash(tp::TensorProduct, h::UInt)
+    hash(get_factors(tp), h)
+    hash(get_cart_ids(tp), h)
+    return hash(get_lin_ids(geometry), h)
+end
+
+function Base.:(==)(a::TensorProduct, b::TensorProduct)
+    return get_factors(a) == get_factors(b) && get_cart_ids(a) == get_cart_ids(b) && get_lin_ids(a) == get_lin_ids(b)
+end
+
+
 """
 Alias for [`TensorProduct`](@ref).
 """

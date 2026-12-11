@@ -1,13 +1,13 @@
 """
     get_greville_points(
-        space::TensorProductSpace{manifold_dim, num_patches, num_spaces, T}
-    ) where {manifold_dim, num_patches, num_spaces, T <: NTuple{num_spaces, BSplineSpace}}
+        space::TensorProductSpace{manifold_dim, num_spaces, T}
+    ) where {manifold_dim, num_spaces, T <: NTuple{num_spaces, BSplineSpace}}
 
 Compute the Greville points for a `TensorProductSpace` composed of `BSplineSpace`s.
 """
 function get_greville_points(
-    space::TensorProductSpace{manifold_dim, num_patches, num_spaces, T}
-) where {manifold_dim, num_patches, num_spaces, T <: NTuple{num_spaces, BSplineSpace}}
+    space::TensorProductSpace{manifold_dim, num_spaces, T}
+) where {manifold_dim, num_spaces, T <: NTuple{num_spaces, BSplineSpace}}
     factor_greville_points = map(get_greville_points, get_factor_spaces(space))
     greville_points = Vector{Vector{Float64}}(undef, manifold_dim)
     factor_manifold_dims = get_factor_manifold_dims(space)

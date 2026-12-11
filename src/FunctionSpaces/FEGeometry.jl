@@ -3,8 +3,8 @@
 ############################################################################################
 
 """
-    FEGeometry{manifold_dim, image_dim, num_patches, PT, F, V} <:
-    Geometry.AbstractGeometry{manifold_dim, image_dim, num_patches}
+    FEGeometry{manifold_dim, image_dim, PT, F, V} <:
+    Geometry.AbstractGeometry{manifold_dim, image_dim}
 
 Geometry represented using an [`AbstractFESpace`](@ref).
 
@@ -14,9 +14,9 @@ Geometry represented using an [`AbstractFESpace`](@ref).
     # issue(non-blocking): this is not true
     `using Mantis`, you can call FEGeometry directly (it is exported).
 """
-struct FEGeometry{manifold_dim, image_dim, num_patches, PT, F, V} <:
-       Geometry.AbstractGeometry{manifold_dim, image_dim, num_patches}
-    topology::Topology.MeshTopology{manifold_dim, num_patches, PT}
+struct FEGeometry{manifold_dim, image_dim, PT, F, V} <:
+       Geometry.AbstractGeometry{manifold_dim, image_dim}
+    topology::Topology.MeshTopology{manifold_dim, PT}
     space::F
     coefficients::Matrix{V}
 
@@ -26,9 +26,8 @@ struct FEGeometry{manifold_dim, image_dim, num_patches, PT, F, V} <:
         topology::T=Geometry.get_topology(get_geometry(space)),
     ) where {
         manifold_dim,
-        num_patches,
-        F <: AbstractFESpace{manifold_dim, 1, num_patches},
-        T <: Topology.AbstractTopology{manifold_dim, num_patches},
+        F <: AbstractFESpace{manifold_dim, 1},
+        T <: Topology.AbstractTopology{manifold_dim},
         # issue(non-blocking): This will go wrong with integer coefficients (when they are
         # combined the with Float64 values in evaluate)
         V <: Real,
@@ -38,19 +37,19 @@ struct FEGeometry{manifold_dim, image_dim, num_patches, PT, F, V} <:
         # statement. This avoids an erroneous warning about declaring but not using the type
         # parameter PT. This is a known Julia bug:
         # https://github.com/JuliaLang/julia/issues/49275.
-        
+
         # suggestion: we should check that the number of rows in coefficients matches
         # num_basis of space
         PT = typeof(Topology.get_topological_patch(topology))
-        return new{manifold_dim, size(coefficients, 2), num_patches, PT, F, V}(
+        return new{manifold_dim, size(coefficients, 2), PT, F, V}(
             topology, space, coefficients
         )
     end
 end
 
 function Base.eltype(
-    ::Type{FEGeometry{manifold_dim, image_dim, num_patches, PT, F, V}}
-) where {manifold_dim, image_dim, num_patches, PT, F, V}
+    ::Type{FEGeometry{manifold_dim, image_dim, PT, F, V}}
+) where {manifold_dim, image_dim, PT, F, V}
     return V
 end
 

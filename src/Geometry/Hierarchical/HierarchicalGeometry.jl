@@ -3,12 +3,20 @@
 ############################################################################################
 
 """
-    HierarchicalGeometry{manifold_dim, image_dim, num_patches, H} <:
-    AbstractGeometry{manifold_dim, image_dim, num_patches}
+    HierarchicalGeometry{manifold_dim, image_dim, H} <:
+    AbstractGeometry{manifold_dim, image_dim}
 
-Represents a tree-like hierarchy of geometries.
+Represents a tree-like hierarchy of geometries. The topology of the first level dictates the
+topology of the `HierarchicalGeometry`.
 
 See also [`Hierarchical.Hierarchy`](@ref) and [`TreeHierarchy`](@ref).
+
+!!! warning "Do not alter the topology using refinements"
+    The topology cannot detect topological changes due to refinements. For example,
+    deactivating some elements (on all levels) and thus creating a hole, will change the
+    topology of the domain, but this cannot be detected. Doing so can lead to unexpected
+    results. Make sure that your refinement strategy does not alter the topology of your
+    domain.
 
 # Fields
 - `hierarchy::H`: A hierarchy of geometries, determining which elements are active form each
@@ -17,8 +25,8 @@ See also [`Hierarchical.Hierarchy`](@ref) and [`TreeHierarchy`](@ref).
 # Constructors
 - [`HierarchicalGeometry(active_info::Hierarchical.ActiveInfo, scalings::Vector{<:Hierarchical.AbstractScaling})`](@ref)
 """
-struct HierarchicalGeometry{manifold_dim, image_dim, num_patches, H} <:
-       AbstractGeometry{manifold_dim, image_dim, num_patches}
+struct HierarchicalGeometry{manifold_dim, image_dim, H} <:
+       AbstractGeometry{manifold_dim, image_dim}
     hierarchy::H
 
     function HierarchicalGeometry(hierarchy::H) where {H <: Hierarchical.TreeHierarchy}
@@ -98,8 +106,23 @@ struct HierarchicalGeometry{manifold_dim, image_dim, num_patches, H} <:
             end
         end
 
-        return new{manifold_dim, image_dim, num_patches, H}(hierarchy)
+        return new{manifold_dim, image_dim, H}(hierarchy)
     end
+end
+
+function get_topology(geometry::HierarchicalGeometry)
+    return get_topology(first(get_geometries(geometry)))
+end
+
+############################################################################################
+#                                        Equality                                          #
+############################################################################################
+function Base.hash(geometry::HierarchicalGeometry, h::UInt)
+    return hash(get_hierarchy(geometry), h)
+end
+
+function Base.:(==)(a::HierarchicalGeometry, b::HierarchicalGeometry)
+    return get_hierarchy(a) == get_hierarchy(b)
 end
 
 """

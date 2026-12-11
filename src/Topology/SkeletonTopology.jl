@@ -2,9 +2,8 @@
 #                                        Structure                                         #
 ############################################################################################
 """
-    SkeletonTopology{
-        manifold_dim, num_patches, PT, manifold_dim_parent, num_patches_parent, PPT
-    } <: AbstractTopology{manifold_dim, num_patches, PT}
+    SkeletonTopology{manifold_dim, PT, manifold_dim_parent, PPT} <:
+        AbstractTopology{manifold_dim, PT}
 
 Topological structure of the skeleton of a mesh.
 
@@ -12,38 +11,38 @@ A skeleton of a (parent) mesh of `manifold_dim` is a mesh containing the collect
 geometric objects of dimension `<= (manifold_dim - 1)` of the (parent) mesh and their
 incidence relations. It also relates its geometric objects to the ones in the parent mesh.
 
+!!! note "The skeleton of a skeleton."
+    A topology in `Mantis` is represented by signed incidence relations. Computing the
+    skeleton of a skeleton is therefore trivial. This is the topological equivalent of
+    ``d \\circ d \\equiv 0``, or, using ``\\partial`` as the boundary operator, this is
+    ``\\partial \\circ \\partial \\equiv 0``. Therefore, the skeleton of a skeleton cannot
+    be computed in `Mantis`.
+
 # Constructors
 - `SkeletonTopology(
         parent_topology::MT
-    ) where {
-        manifold_dim_parent,
-        num_patches_parent,
-        PPT,
-        MT <: MeshTopology{manifold_dim_parent, num_patches_parent, PPT},
-    }`: general constructor.
+    ) where {manifold_dim_parent, PPT, MT <: MeshTopology{manifold_dim_parent, PPT}}`:
+        general constructor.
 
 # Fields
 - `topological_patch::PT`: The [`AbstractPatch`](@ref) object out of which the mesh is made.
     This is directly obtained from the topological patch of the `parent_topology`.
-- `parent_topology::MeshTopology{manifold_dim_parent, num_patches_parent, PPT}`: The parent
+- `parent_topology::MeshTopology{manifold_dim_parent, PPT}`: The parent
     [`MeshTopology`](@ref).
-"""
-struct SkeletonTopology{
-    manifold_dim, num_patches, PT, manifold_dim_parent, num_patches_parent, PPT
-} <: AbstractTopology{manifold_dim, num_patches, PT}
-    topological_patch::PT
-    parent_topology::MeshTopology{manifold_dim_parent, num_patches_parent, PPT}
 
-    # question: only `MeshTopology` parents are accepted, so there is no skeleton of a
-    # skeleton (e.g. the edge graph of a hex mesh). Is that intended?
+# Type Parameters
+- `manifold_dim, PT`: See [`MeshTopology`](@ref) for the details.
+- `manifold_dim_parent, PPT`: The same parameters as above but for the parent. See
+    [`MeshTopology`](@ref) for the details.
+"""
+struct SkeletonTopology{manifold_dim, PT, manifold_dim_parent, PPT} <:
+       AbstractTopology{manifold_dim, PT}
+    topological_patch::PT
+    parent_topology::MeshTopology{manifold_dim_parent, PPT}
+
     function SkeletonTopology(
         parent_topology::MT
-    ) where {
-        manifold_dim_parent,
-        num_patches_parent,
-        PPT,
-        MT <: MeshTopology{manifold_dim_parent, num_patches_parent, PPT},
-    }
+    ) where {manifold_dim_parent, PPT, MT <: MeshTopology{manifold_dim_parent, PPT}}
         if manifold_dim_parent < 2
             throw(
                 ArgumentError(
@@ -59,18 +58,8 @@ struct SkeletonTopology{
 
         topological_patch = get_skeleton_patch(get_topological_patch(parent_topology))
         manifold_dim = manifold_dim_parent - 1
-        # nitpick: `num_patches` is a runtime value used as a type parameter, so this
-        # constructor is not inferable (and this propagates to `SkeletonGeometry`).
-        num_patches = size(parent_topology, manifold_dim + 1)
 
-        return new{
-            manifold_dim,
-            num_patches,
-            typeof(topological_patch),
-            manifold_dim_parent,
-            num_patches_parent,
-            PPT,
-        }(
+        return new{manifold_dim, typeof(topological_patch), manifold_dim_parent, PPT}(
             topological_patch, parent_topology
         )
     end

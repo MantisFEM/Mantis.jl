@@ -49,8 +49,8 @@ get_basis_type(basis::HierarchicalBasis) = basis.basis_type
 get_num_levels(basis::HierarchicalBasis) = Hierarchical.get_num_levels(get_hierarchy(basis))
 
 """
-    HierarchicalSpace{manifold_dim, num_components, num_patches, G, GP, HB, E} <:
-        AbstractFESpace{manifold_dim, num_components, num_patches}
+    HierarchicalSpace{manifold_dim, num_components, G, GP, HB, E} <:
+        AbstractFESpace{manifold_dim, num_components}
 
 A finite element space formed from a hierarchy of function spaces and an active hierarchical
 basis.
@@ -62,8 +62,8 @@ basis.
 - `basis::HB`: Active hierarchical basis. See [`HierarchicalBasis`](@ref).
 - `extraction_op::E`: Element-wise extraction coefficients and basis indices.
 """
-struct HierarchicalSpace{manifold_dim, num_components, num_patches, G, GP, HB, E} <:
-       AbstractFESpace{manifold_dim, num_components, num_patches}
+struct HierarchicalSpace{manifold_dim, num_components, G, GP, HB, E} <:
+       AbstractFESpace{manifold_dim, num_components}
     geometry::G
     parametric_geometry::GP
     basis::HB
@@ -97,9 +97,8 @@ struct HierarchicalSpace{manifold_dim, num_components, num_patches, G, GP, HB, E
         _check_block_patterns(spaces, E)
 
         num_components = get_num_components(first(spaces))
-        num_patches = get_num_patches(first(spaces))
 
-        return new{manifold_dim, num_components, num_patches, G, GP, HB, typeof(E)}(
+        return new{manifold_dim, num_components, G, GP, HB, typeof(E)}(
             geometry, parametric_geometry, basis, E
         )
     end
@@ -406,7 +405,7 @@ function refine(
     geo_scaling::Hierarchical.AbstractScaling,
     basis_scaling::Hierarchical.AbstractScaling,
 )
-    if !(get_parametric_geometry(space) === get_geometry(space))
+    if !(get_parametric_geometry(space) == get_geometry(space))
         throw(
             ArgumentError(
                 "The parametric and physical geometries must be the same object in memory."

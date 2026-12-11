@@ -55,9 +55,8 @@ struct FormSpace{manifold_dim, form_rank, S, F, L} <:
     ) where {
         manifold_dim,
         num_components,
-        num_patches,
         S,
-        F <: FunctionSpaces.AbstractFESpace{manifold_dim, num_components, num_patches},
+        F <: FunctionSpaces.AbstractFESpace{manifold_dim, num_components},
     }
         if (form_rank == 0 || form_rank == manifold_dim) && (num_components > 1)
             throw(

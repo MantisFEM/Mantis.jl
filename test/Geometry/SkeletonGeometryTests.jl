@@ -96,7 +96,7 @@ end
 @testset "skeleton of a 2D geometry" begin
     # Two unit squares meeting along x = 1, so the mesh spans [0, 2] x [0, 1] and has
     # 7 edges: 3 vertical and 4 horizontal.
-    topology = Topology.MeshTopology([(1, 2, 3, 4), (2, 5, 6, 3)], Topology.QUAD, Val(2))
+    topology = Topology.MeshTopology([(1, 2, 3, 4), (2, 5, 6, 3)], Topology.QUAD)
     parent = Geometry.CartesianGeometry(
         (
             (LinRange(0.0, 1.0, 3), LinRange(0.0, 1.0, 3)),
@@ -211,7 +211,7 @@ end
     @test Geometry.get_image_dim(geometry) == 2
     @test Geometry.get_num_patches(geometry) == 7
     @test Geometry.get_num_elements(geometry) == 16
-    @test Geometry.get_num_elements_per_patch(geometry) == (2, 2, 2, 3, 2, 3, 2)
+    @test Geometry.get_num_elements_per_patch(geometry) == [2, 2, 2, 3, 2, 3, 2]
     @test Geometry.get_topology(geometry) isa Topology.SkeletonTopology
 
     expected_num_elements = Dict{Int, Int}(
@@ -425,7 +425,7 @@ end
 
     @test Geometry.get_num_patches(geometry) == 7
     @test Geometry.get_num_elements(geometry) == 17
-    @test Geometry.get_num_elements_per_patch(geometry) == (3, 2, 2, 2, 2, 3, 3)
+    @test Geometry.get_num_elements_per_patch(geometry) == [3, 2, 2, 2, 2, 3, 3]
 
     expected_parent_elements = Dict{Int, Tuple{Vector{Int}, Matrix{Int}}}(
         1 => ([3, 7], [1 2; 3 1; 0 0; -1 1]),
@@ -613,7 +613,7 @@ end
     @test Geometry.get_num_patches(geometry) == 20
     @test Geometry.get_num_elements(geometry) == 20
     @test Geometry.get_num_elements_per_patch(geometry) ==
-        (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
 
     # The (rotation, orientation) with which every skeleton patch is defined relative to the
     # parent patch used for its evaluation. Both orientations occur, so the evaluation, the

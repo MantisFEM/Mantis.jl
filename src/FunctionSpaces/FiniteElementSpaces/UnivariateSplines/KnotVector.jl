@@ -5,19 +5,19 @@
 1-dimensional knot vector.
 
 # Fields
-- `geometry::Geometry.CartesianGeometry{1, 1, Topology.Line, NT}`: A 1D Cartesian geometry.
+- `geometry::Geometry.CartesianGeometry{1, Topology.Line, NT}`: A 1D Cartesian geometry.
 - `polynomial_degree::Int`: Polynomial degree.
 - `multiplicity::Vector{Int}`: Number of repetitions of each knot.
 """
 struct KnotVector{NT}
-    geometry::Geometry.CartesianGeometry{1, 1, Topology.Line, NT}
+    geometry::Geometry.CartesianGeometry{1, Topology.Line, NT}
     polynomial_degree::Int
     multiplicity::Vector{Int}
     cumsum_multiplicity::Vector{Int}
 
     function KnotVector(
         geometry::G, polynomial_degree::Int, multiplicity::TM
-    ) where {G <: Geometry.CartesianGeometry{1, 1}, TM <: AbstractVector{Int}}
+    ) where {G <: Geometry.CartesianGeometry{1}, TM <: AbstractVector{Int}}
         num_elements = Geometry.get_num_elements(geometry)
         if num_elements + 1 != length(multiplicity)
             throw(

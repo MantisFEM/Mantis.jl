@@ -7,10 +7,10 @@ using Test
 const ref_2(g) = Geometry.refinement_uniform(g, 2)
 
 @testset "Uniform" verbose = true begin
-    struct NewGeo{manifold_dim, image_dim, num_patches} <:
-           Geometry.AbstractGeometry{manifold_dim, image_dim, num_patches} end
+    struct NewGeo{manifold_dim, image_dim} <:
+           Geometry.AbstractGeometry{manifold_dim, image_dim} end
 
-    @test_throws MethodError Geometry.refinement_uniform(NewGeo{1, 1, 1}, (1,))
+    @test_throws MethodError Geometry.refinement_uniform(NewGeo{1, 1}, (1,))
 
     @testset "Breakpoints" verbose = true begin
         @test_throws ArgumentError Geometry.refinement_uniform(Int[], 2)
