@@ -443,23 +443,33 @@ end
 	    section_spaces::NTuple{manifold_dim, F},
 	    regularities::NTuple{manifold_dim, Int},
 	    num_subdivisions::NTuple{manifold_dim, Int},
-	    truncate::Bool,
-	    simplified::Bool,
-	    geometry::G,
+	    ::Type{S},
+	    ::Type{B},
 	) where {
 	    manifold_dim,
 	    F <: FunctionSpaces.AbstractCanonicalSpace,
-	    G <: Geometry.AbstractGeometry{manifold_dim},
+	    S <: FunctionSpaces.SelectionAlgorithm,
+	    B <: FunctionSpaces.BasisType,
 	}
 
 Construct a hierarchical discrete de Rham complex of finite element spaces over a
 tensor-product geometry, equivalent to a Cartesian grid, in `manifold_dim` dimensions.
 
 This routine initializes, for each form degree `k = 0,…,manifold_dim`, a hierarchical
-B-spline space of differential `k`‑forms without refinement.
+B-spline space of differential `k`‑forms without refinement. All the spaces share the same
+[`Geometry.HierarchicalGeometry`](@ref), whose finest level is obtained by subdividing the
+elements of the coarsest level by `num_subdivisions`, and is empty until refined with
+[`update_hierarchical_de_rham_complex`](@ref).
 
 See also [`create_tensor_product_bspline_de_rham_complex`](@ref) and
-[`FunctionSpaces.HierarchicalFiniteElementSpace`](@ref).
+[`FunctionSpaces.HierarchicalSpace`](@ref).
+
+# Arguments
+- `::Type{S}`: The algorithm used to select the active basis functions, such as
+    [`FunctionSpaces.SelectionStandard`](@ref) or [`FunctionSpaces.SelectionSimple`](@ref).
+- `::Type{B}`: The hierarchical basis representation, such as truncated hierarchical
+    B-splines, [`FunctionSpaces.THB`](@ref), or hierarchical B-splines,
+    [`FunctionSpaces.HB`](@ref).
 
 # Returns
 - A tuple with the `manifold_dim + 1` spaces that form the de Rham complex.
@@ -471,9 +481,14 @@ function create_hierarchical_de_rham_complex(
     section_spaces::NTuple{manifold_dim, F},
     regularities::NTuple{manifold_dim, Int},
     num_subdivisions::NTuple{manifold_dim, Int},
-    truncate::Bool,
-    simplified::Bool,
-) where {manifold_dim, F <: FunctionSpaces.AbstractCanonicalSpace}
+    ::Type{S},
+    ::Type{B},
+) where {
+    manifold_dim,
+    F <: FunctionSpaces.AbstractCanonicalSpace,
+    S <: FunctionSpaces.SelectionAlgorithm,
+    B <: FunctionSpaces.BasisType,
+}
     # store all univariate FEM spaces helper
     fem_spaces = Vector{NTuple{manifold_dim, FunctionSpaces.AbstractFESpace{1, 1}}}(
         undef, 2
@@ -485,8 +500,8 @@ function create_hierarchical_de_rham_complex(
     # next, create all univariate FEM spaces corresponding to directional-one forms
     fem_spaces[2] = map(FunctionSpaces.get_derivative_space, fem_spaces[1])
 
-    # Build all the form spaces of the complex.
-    form_spaces = ntuple(manifold_dim + 1) do k
+    # Build the FEM spaces of all the forms on the coarsest level.
+    level_spaces = ntuple(manifold_dim + 1) do k
         k = k - 1 # Because form ranks range from 0 to manifold_dim.
         # Get k-form basis indices, these also inform the directional degree-deficits.
         k_form_basis_idxs = get_basis_index_combinations(manifold_dim, k)
@@ -497,24 +512,39 @@ function create_hierarchical_de_rham_complex(
             fem_space_idxs = ones(Int, manifold_dim)
             # ...unless the basis index is present in the k-form basis indices.
             fem_space_idxs[k_form_basis_idxs[component]] .= 2
-            # Build and store factor spaces of the tensor-product FEM space.
+            # Build the tensor-product FEM space from its factor spaces.
             tp_factor_spaces = ntuple(manifold_dim) do dim
                 return fem_spaces[fem_space_idxs[dim]][dim]
             end
-            # Build the corresponding tensor-product FEM space.
-            tp_space = FunctionSpaces.TensorProductSpace(tp_factor_spaces)
-            hierarchical_space = FunctionSpaces.HierarchicalFiniteElementSpace(
-                tp_space, num_subdivisions, truncate, simplified
-            )
 
-            return hierarchical_space
+            return FunctionSpaces.TensorProductSpace(tp_factor_spaces)
         end
-
         if num_form_components == 1
-            return FormSpace(k, k_form_fem_spaces[1], "ω_$k")
-        else
-            return FormSpace(k, FunctionSpaces.DirectSumSpace(k_form_fem_spaces), "ω_$k")
+            return k_form_fem_spaces[1]
         end
+
+        return FunctionSpaces.DirectSumSpace(k_form_fem_spaces)
+    end
+
+    # The spaces of all forms share the same hierarchical geometry. Its coarsest level is
+    # fully active, while its finest level is empty until the complex is refined.
+    basis_scalings = map(
+        space -> FunctionSpaces.scaling_uniform(space, num_subdivisions), level_spaces
+    )
+    geometry_scaling = Geometry.scaling_uniform(
+        FunctionSpaces.get_parametric_geometry(first(level_spaces)),
+        FunctionSpaces.get_parametric_geometry(get_child(first(basis_scalings))),
+        num_subdivisions,
+    )
+    active_elements = ActiveInfo([collect(1:prod(num_elements)), Int[]])
+    geometry = Geometry.HierarchicalGeometry(active_elements, [geometry_scaling])
+
+    form_spaces = ntuple(manifold_dim + 1) do k
+        hierarchical_space = FunctionSpaces.HierarchicalSpace(
+            geometry, [basis_scalings[k]], S, B
+        )
+
+        return FormSpace(k - 1, hierarchical_space, "ω_$(k - 1)")
     end
 
     return form_spaces
@@ -527,9 +557,11 @@ function create_hierarchical_de_rham_complex(
     degrees::NTuple{manifold_dim, Int},
     regularities::NTuple{manifold_dim, Int},
     num_subdivisions::NTuple{manifold_dim, Int},
-    truncate::Bool,
-    simplified::Bool,
-) where {manifold_dim}
+    ::Type{S},
+    ::Type{B},
+) where {
+    manifold_dim, S <: FunctionSpaces.SelectionAlgorithm, B <: FunctionSpaces.BasisType
+}
     return create_hierarchical_de_rham_complex(
         starting_points,
         box_sizes,
@@ -537,49 +569,102 @@ function create_hierarchical_de_rham_complex(
         map(FunctionSpaces.Bernstein, degrees),
         regularities,
         num_subdivisions,
-        truncate,
-        simplified,
+        S,
+        B,
     )
 end
 
 """
 	update_hierarchical_de_rham_complex(
-		complex::C, data
-	) where {num_forms, C <: NTuple{num_forms, AbstractFormSpace}}
+		complex::C,
+		elements::Vector{Int};
+		num_subdivisions::NTuple{manifold_dim, Int}=ntuple(_ -> 2, manifold_dim),
+	) where {manifold_dim, num_forms, C <: NTuple{num_forms, AbstractFormSpace{manifold_dim}}}
 
-Returns a refined hierarchical de Rham complex, based on the given `complex` and refinement
-`data`. The input `data` should have a dedicated method in
-`FunctionSpaces.refine_space(space, data)`.
+Returns a refined hierarchical de Rham complex, based on the given `complex` and the marked
+`elements`.
 
-See also [`FunctionSpaces.refine_space`](@ref).
+The marked elements are refined in the hierarchical geometry shared by all the spaces of the
+complex, and then all the spaces are updated to the refined geometry. If an element on the
+finest level is marked, a new level is created by subdividing the elements of the finest
+level by `num_subdivisions`.
+
+See also [`create_hierarchical_de_rham_complex`](@ref) and
+[`FunctionSpaces.refine`](@ref).
 
 # Arguments
-- `complex::C`: The hierarchical B-spline de Rham complex.
-- `data`: The information used for refinement. Examples include domains denoting active
-    elements, of type [`Hierarchy.ActiveInfo`](@ref), or elements marked for refinement, of
-    type `Vector{Vector{Int}}`.
+- `complex::C`: The hierarchical B-spline de Rham complex, for example created with
+    [`create_hierarchical_de_rham_complex`](@ref).
+- `elements::Vector{Int}`: The marked elements, in hierarchical indexing, for example
+    obtained with a [`FunctionSpaces.MarkingStrategy`](@ref).
+
+# Keyword Arguments
+- `num_subdivisions::NTuple{manifold_dim, Int}`: The number of subdivisions per dimension
+    used if a new level is created.
 
 # Returns
 - `new_complex<:NTuple{num_forms, AbstractFormSpace}`:A tuple with the `manifold_dim + 1`
 	refined spaces that form the de Rham complex.
 """
 function update_hierarchical_de_rham_complex(
-    complex::C, data
-) where {num_forms, C <: NTuple{num_forms, AbstractFormSpace}}
-    new_complex = ntuple(num_forms) do k
-        num_components = FunctionSpaces.get_num_components(get_fe_space(complex[k]))
-        if num_components == 1
-            new_space = FunctionSpaces.refine_space(get_fe_space(complex[k]), data)
-        else
-            comp_spaces = FunctionSpaces.get_component_spaces(get_fe_space(complex[k]))
-            new_space = FunctionSpaces.DirectSumSpace(
-                ntuple(num_components) do c
-                    return FunctionSpaces.refine_space(comp_spaces[c], data)
-                end,
+    complex::C,
+    elements::Vector{Int};
+    num_subdivisions::NTuple{manifold_dim, Int}=ntuple(_ -> 2, manifold_dim),
+) where {manifold_dim, num_forms, C <: NTuple{num_forms, AbstractFormSpace{manifold_dim}}}
+    spaces = map(get_fe_space, complex)
+    for space in spaces
+        if !(space isa FunctionSpaces.HierarchicalSpace)
+            return throw(
+                ArgumentError(
+                    LazyString(
+                        "All the spaces of the complex should be hierarchical spaces. ",
+                        "Got ",
+                        Base.typename(typeof(space)).wrapper,
+                    ),
+                ),
             )
         end
+    end
 
-        return FormSpace(k - 1, new_space, get_label(complex[k]))
+    geometry = FunctionSpaces.get_parametric_geometry(first(spaces))
+    if any(space -> !(FunctionSpaces.get_parametric_geometry(space) === geometry), spaces)
+        return throw(
+            ArgumentError(
+                "All the spaces of the complex should share the same hierarchical geometry."
+            ),
+        )
+    end
+
+    # The marked elements are refined level by level, so we convert them to level indexing.
+    elements_per_level = [Int[] for _ in 1:Geometry.get_num_levels(geometry)]
+    for element_id in unique(elements)
+        level, level_id = Geometry.convert_to_level_and_level_id(geometry, element_id)
+        push!(elements_per_level[level], level_id)
+    end
+
+    # The scalings are only used if a new level is created. The new level of the geometry
+    # has to be the parametric geometry of the new level of the spaces.
+    basis_scalings = map(spaces) do space
+        last_space = get_child(last(get_scalings(FunctionSpaces.get_basis(space))))
+
+        return FunctionSpaces.scaling_uniform(last_space, num_subdivisions)
+    end
+    last_geometry = get_child(last(get_scalings(Geometry.get_hierarchy(geometry))))
+    geometry_scaling = Geometry.scaling_uniform(
+        last_geometry,
+        FunctionSpaces.get_parametric_geometry(get_child(first(basis_scalings))),
+        num_subdivisions,
+    )
+    for (level, level_elements) in enumerate(elements_per_level)
+        if !isempty(level_elements)
+            geometry = Geometry.refine(geometry, level, level_elements, geometry_scaling)
+        end
+    end
+
+    new_complex = ntuple(num_forms) do k
+        space = FunctionSpaces.update(spaces[k], geometry, geometry, basis_scalings[k])
+
+        return FormSpace(get_form_rank(complex[k]), space, get_label(complex[k]))
     end
 
     return new_complex
@@ -751,35 +836,216 @@ Creates a dictionary of Dirichlet boundary conditions for a given form space.
 - `::Dict{Int, Float64}`: The dictionary of Dirichlet boundary conditions.
 """
 function set_dirichlet_boundary_conditions(form::AbstractFormSpace, value::Float64)
-    return Dict{Int, Float64}(i => value for i in trace_basis_idxs(form))
+    fe_space = get_fe_space(form)
+    boundary_dofs = FunctionSpaces.get_boundary_dofs(fe_space, true)
+    return Dict{Int, Float64}(i => value for i in boundary_dofs)
+end
+
+# All components of a form evaluation share the same (global) basis indices per expression,
+# see [`evaluate`](@ref). Operators that combine several components into a single output
+# component (e.g. `d`, `★`, `∧`) can therefore simply add the (weighted) evaluations of the
+# combined components. The helpers below implement this.
+
+"""
+    _allocate_component_matrix(
+        num_points::Int,
+        indices::AbstractVector{<:AbstractVector{Int}},
+        ::Val{expression_rank};
+        T=Float64,
+    ) where {expression_rank}
+
+Allocates a zero array to store the evaluation of a component of an expression with the
+given indices.
+
+# Arguments
+- `num_points::Int`: The number of evaluation points.
+- `indices::AbstractVector{<:AbstractVector{Int}}`: The indices of the expression, per
+    expression. See [`evaluate`](@ref).
+- `::Val{expression_rank}`: The expression rank. Should be constructed from a type
+    parameter, so that it is known at compile time. For expression rank 0, the (dummy)
+    `indices` are ignored.
+
+# Returns
+- `::Array{T, 1 + expression_rank}`: Zero array of size
+    `(num_points, length.(indices[1:expression_rank])...)`.
+
+# Examples
+```jldoctest
+using Mantis
+
+Mantis.Forms._allocate_component_matrix(2, [[3, 5, 7, 8]], Val(1))
+
+# output
+
+2×4 Matrix{Float64}:
+ 0.0  0.0  0.0  0.0
+ 0.0  0.0  0.0  0.0
+```
+"""
+function _allocate_component_matrix(
+    num_points::Int,
+    indices::AbstractVector{<:AbstractVector{Int}},
+    ::Val{expression_rank},
+    T=Float64,
+) where {expression_rank}
+    return zeros(T, num_points, ntuple(e -> length(indices[e]), Val(expression_rank))...)
 end
 
 """
-    trace_basis_idxs(
-        form::AbstractForm{manifold_dim, form_rank, expression_rank}
-    ) where {manifold_dim, form_rank, expression_rank}
+    _add_outer_product!(
+        out::AbstractArray{T},
+        values_1::AbstractArray{T, num_dims_1},
+        values_2::AbstractArray{T, num_dims_2},
+        weight,
+    ) where {T, num_dims_1, num_dims_2}
 
-Creates a list of basis function idxs which control the trace of the form on the boundary.
+Adds the point-wise (outer) product of the evaluations of two components, scaled by
+`weight`, to `out`, i.e. `out[p, j₁…, j₂…] += weight * values_1[p, j₁…] * values_2[p, j₂…]`.
 
 # Arguments
-- `form::AbstractForm`: The form for which to compute the boundary conditions.
+- `out::AbstractArray{T}`: Array of size `(num_points, size(values_1)[2:end]...,
+    size(values_2)[2:end]...)`. Modified in-place.
+- `values_1::AbstractArray{T}`, `values_2::AbstractArray{T}`: Evaluations of the components
+    to multiply, with the evaluation points along the first dimension, followed by one
+    dimension per expression.
+- `weight`: The scaling of the product.
 
 # Returns
-- `Vector{Int}`: The list of basis idxs.
+- `out::AbstractArray{T}`.
+
+# Examples
+Computes `-α ⊗ β` for an `α` with two basis functions and a `β` with three basis functions:
+```jldoctest
+using Mantis
+
+out = zeros(1, 2, 3)
+Mantis.Forms._add_outer_product!(out, [1.0 2.0], [10.0 20.0 30.0], -1.0)
+
+# output
+
+1×2×3 Array{Float64, 3}:
+[:, :, 1] =
+ -10.0  -20.0
+
+[:, :, 2] =
+ -20.0  -40.0
+
+[:, :, 3] =
+ -30.0  -60.0
+```
 """
-function trace_basis_idxs(
-    form::AbstractForm{manifold_dim, form_rank, expression_rank}
-) where {manifold_dim, form_rank, expression_rank}
-    if FunctionSpaces.get_num_patches(get_fe_space(form)) > 1
-        # This will require topological information to know which interfaces are outer
-        # boundaries.
-        throw(ArgumentError("trace_basis_idxs not implemented for multipatch geometries"))
+function _add_outer_product!(
+    out::AbstractArray{T},
+    values_1::AbstractArray{T, num_dims_1},
+    values_2::AbstractArray{T, num_dims_2},
+    weight,
+) where {T, num_dims_1, num_dims_2}
+    for j_2 in CartesianIndices(Base.tail(axes(values_2))),
+        j_1 in CartesianIndices(Base.tail(axes(values_1))),
+        p in axes(out, 1)
+
+        out[p, j_1, j_2] += weight * values_1[p, j_1] * values_2[p, j_2]
     end
-    dof_partition = FunctionSpaces.get_dof_partition(get_fe_space(form))
-    num_sides = 3^manifold_dim
-    basis_idxs = [
-        i for j in setdiff(1:num_sides, Int((num_sides + 1) / 2)) for
-        i in dof_partition[1][j]
-    ]
-    return basis_idxs
+
+    return out
+end
+
+"""
+    _add_weighted!(
+        out::AbstractArray{T, num_dims},
+        values::AbstractArray{T, num_dims},
+        weights::Union{T, AbstractVector{T}},
+    ) where {T, num_dims}
+
+Adds the evaluation of a component, scaled per point by `weights`, to `out`, i.e.
+`out[p, j…] += weights[p] * values[p, j…]`.
+
+# Arguments
+- `out::AbstractArray{T, num_dims}`: Array of the same size as `values`. Modified in-place.
+- `values::AbstractArray{T, num_dims}`: Evaluation of the component to add, with the
+    evaluation points along the first dimension.
+- `weights::Union{T, AbstractVector{T}}`: Either a constant scaling, or the scaling per
+    evaluation point. Per-point weights should be precomputed (e.g. as a contiguous column
+    of a larger array), since they are read once per point and basis function.
+
+# Returns
+- `out::AbstractArray{T, num_dims}`.
+
+# Examples
+Computes `α₁ - 2α₂` for an `α₁` and `α₂` with two basis functions, evaluated at two points:
+```jldoctest
+using Mantis
+
+out = zeros(2, 2)
+Mantis.Forms._add_weighted!(out, [1.0 2.0; 3.0 4.0], [1.0, 1.0])
+Mantis.Forms._add_weighted!(out, [10.0 20.0; 30.0 40.0], -2.0)
+
+# output
+
+2×2 Matrix{Float64}:
+ -19.0  -38.0
+ -57.0  -76.0
+```
+"""
+function _add_weighted!(
+    out::AbstractArray{T, num_dims},
+    values::AbstractArray{T, num_dims},
+    weights::Union{T, AbstractVector{T}},
+) where {T, num_dims}
+    # With `Base.tail(axes(out))` we drop the point dimension and loop over the indices.
+    for j in CartesianIndices(Base.tail(axes(out))), p in axes(out, 1)
+        out[p, j] += _point_weight(weights, p) * values[p, j]
+    end
+
+    return out
+end
+
+_point_weight(weight::Number, ::Int) = weight
+Base.@propagate_inbounds _point_weight(weights::AbstractVector, p::Int) = weights[p]
+
+"""
+    _point_weights(
+        point_matrix, num_points::Int, num_rows::Int, num_cols::Int, ::Type{T}
+    ) where {T}
+
+Collects the entries of a matrix given per evaluation point into one array, such that the
+weights of each entry are contiguous; see [`_add_weighted!`](@ref).
+
+# Arguments
+- `point_matrix`: Function of the point index returning the (at least `num_rows` by
+    `num_cols`) matrix at that point. It is evaluated once per point.
+- `num_points::Int`: The number of evaluation points.
+- `num_rows::Int`, `num_cols::Int`: The number of rows and columns to collect.
+- `::Type{T}`: The element type of the weights.
+
+# Returns
+- `::Array{T, 3}`: Array `W` of size `(num_points, num_rows, num_cols)`, with
+    `W[p, row, col] = point_matrix(p)[row, col]`.
+
+# Examples
+```jldoctest
+using Mantis
+
+W = Mantis.Forms._point_weights(p -> [p 2p; 3p 4p], 2, 2, 2, Float64)
+W[:, 1, 2]
+
+# output
+
+2-element Vector{Float64}:
+ 2.0
+ 4.0
+```
+"""
+function _point_weights(
+    point_matrix, num_points::Int, num_rows::Int, num_cols::Int, ::Type{T}
+) where {T}
+    weights = Array{T, 3}(undef, num_points, num_rows, num_cols)
+    for p in 1:num_points
+        matrix = point_matrix(p)
+        for col in 1:num_cols, row in 1:num_rows
+            weights[p, row, col] = matrix[row, col]
+        end
+    end
+
+    return weights
 end

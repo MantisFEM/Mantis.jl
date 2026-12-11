@@ -4,27 +4,24 @@
 # CartesianGeometries.
 function Base.convert(
     ::Type{CartesianGeometry},
-    geometry::TensorProductGeometry{
-        manifold_dim, image_dim, num_patches, num_geometries, TP
-    },
+    geometry::TensorProductGeometry{manifold_dim, image_dim, num_geometries, PT, TP},
 ) where {
     manifold_dim,
     image_dim,
-    num_patches,
     num_geometries,
-    T <: NTuple{num_geometries, CartesianGeometry},
-    TP <: TensorProducts.TensorProduct{T},
+    PT,
+    TP <: NTuple{num_geometries, CartesianGeometry},
 }
     factor_num_patches = get_factor_num_patches(geometry)
     cart_num_patches = CartesianIndices(factor_num_patches)
     factor_geometries = TensorProducts.get_factors(get_tensor_product(geometry))
-    breakpoints_per_patch = ntuple(num_patches) do patch_id
-        return merge_tuples(
+    breakpoints_per_patch = [
+        merge_tuples(
             (map(get_breakpoints, factor_geometries, Tuple(cart_num_patches[patch_id])))...
-        )
-    end
+        ) for patch_id in 1:get_num_patches(geometry)
+    ]
 
-    return CartesianGeometry(breakpoints_per_patch)
+    return CartesianGeometry(Tuple(breakpoints_per_patch), get_topology(geometry))
 end
 
 merge_two_tuples(tup::NTuple{N, Any}, tup2::NTuple{N2, Any}) where {N, N2} =

@@ -1,15 +1,15 @@
 
 """
     metric(
-        geometry::AbstractGeometry{manifold_dim, image_dim, num_patches},
+        geometry::AbstractGeometry{manifold_dim},
         element_id::Int,
         xi::Points.AbstractPoints{manifold_dim},
-    ) where {manifold_dim, image_dim, num_patches}
+    ) where {manifold_dim}
 
 Returns the metric and its determinant.
 
 # Arguments
-- `geometry::AbstractGeometry{manifold_dim, image_dim, num_patches}`: The geometry.
+- `geometry::AbstractGeometry{manifold_dim}`: The geometry.
 - `element_id::Int`: Global element id.
 - `xi::Points.AbstractPoints{manifold_dim}`: Evaluation points in the canonical domain.
 
@@ -19,12 +19,11 @@ Returns the metric and its determinant.
     point.
 """
 function metric(
-    geometry::AbstractGeometry{manifold_dim, image_dim, num_patches},
+    geometry::AbstractGeometry{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches}
+) where {manifold_dim}
     # The metric tensor gᵢⱼ is
-    #   gᵢⱼ := ∑ₖᵐ ∂Φᵏ\∂ξᵢ ⋅ ∂Φᵏ\∂ξⱼ
     # Since the Jacobian matrix J is given by
     #   Jᵢⱼ = ∂Φⁱ\∂ξⱼ
     # The metric tensor can be computed as
@@ -40,15 +39,15 @@ end
 
 """
     inv_metric(
-        geometry::AbstractGeometry{manifold_dim, image_dim, num_patches},
+        geometry::AbstractGeometry{manifold_dim},
         element_id::Int,
         xi::Points.AbstractPoints{manifold_dim},
-    ) where {manifold_dim, image_dim, num_patches}
+    ) where {manifold_dim}
 
 Returns the inverse metric, the metric and its determinant.
 
 # Arguments
-- `geometry::AbstractGeometry{manifold_dim, image_dim, num_patches}`: The geometry.
+- `geometry::AbstractGeometry{manifold_dim}`: The geometry.
 - `element_id::Int`: Global element id.
 - `xi::Points.AbstractPoints{manifold_dim}`: Evaluation points in the canonical domain.
 
@@ -60,10 +59,10 @@ Returns the inverse metric, the metric and its determinant.
     point.
 """
 function inv_metric(
-    geometry::AbstractGeometry{manifold_dim, image_dim, num_patches},
+    geometry::AbstractGeometry{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches}
+) where {manifold_dim}
     g, sqrt_g = metric(geometry, element_id, xi)
 
     return inv.(g), g, sqrt_g
@@ -71,15 +70,15 @@ end
 
 """
     metric_derivatives(
-        geometry::AbstractGeometry{manifold_dim, image_dim, num_patches},
+        geometry::AbstractGeometry{manifold_dim},
         element_id::Int,
         xi::Points.AbstractPoints{manifold_dim},
-    ) where {manifold_dim, image_dim, num_patches}
+    ) where {manifold_dim}
 
 Returns the inverse metric, the metric and its determinant.
 
 # Arguments
-- `geometry::AbstractGeometry{manifold_dim, image_dim, num_patches}`: The geometry.
+- `geometry::AbstractGeometry{manifold_dim}`: The geometry.
 - `element_id::Int`: Global element id.
 - `xi::Points.AbstractPoints{manifold_dim}`: Evaluation points in the canonical domain.
 
@@ -97,16 +96,16 @@ Returns the inverse metric, the metric and its determinant.
 - `Hs::Vector{NTuple{image_dim, SMatrix{manifold_dim, manifold_dim}}}`: Hessians per point.
 """
 function metric_derivatives(
-    geometry::AbstractGeometry{manifold_dim, image_dim, num_patches},
+    geometry::AbstractGeometry{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches}
+) where {manifold_dim}
     J = jacobian(geometry, element_id, xi)
     inv_g, g, sqrt_g = inv_metric(geometry, element_id, xi)
     Hs = hessian(geometry, element_id, xi)
 
     # Compute all the below per coordinate direction in the canonical domain.
-    dJ = _derivative_jacobian(geometry, Hs)
+    dJ = _derivative_jacobian(Hs)
     # g = J^T J, so dg = J^T dJ + (dJ)^T J
     dgdxs = ntuple(Val(manifold_dim)) do i
         return [
@@ -129,8 +128,8 @@ function metric_derivatives(
 end
 
 function _derivative_jacobian(
-    geometry::AbstractGeometry{manifold_dim, image_dim, num_patches}, Hs
-) where {manifold_dim, image_dim, num_patches}
+    Hs::Vector{NTuple{image_dim, SMatrix{manifold_dim, manifold_dim, T, L}}}
+) where {manifold_dim, image_dim, T, L}
     dJ = ntuple(Val(manifold_dim)) do i
         return [
             transpose(

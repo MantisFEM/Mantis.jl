@@ -612,6 +612,7 @@ function create_vector_polar_spline_space(
     regularities::NTuple{2, Int},
     geometry,
     parametric_geo;
+    # BUG: mandatory keyword argument?
     geom_coeffs_tp::Array{Float64, 3},
     two_poles::Bool=false,
     box_sizes::NTuple{2, Float64}=(1.0, 1.0),
@@ -748,9 +749,9 @@ function create_polar_geometry_data(
     n_r = get_num_basis(Br)
     tp_space = TensorProductSpace((GBθ, Br))
     geom_coeffs_tp, _, _ = _build_standard_degenerate_control_points(n_θ, n_r, R)
-    geometry = DiscreteGeometry(tp_space, reshape(geom_coeffs_tp, :, 2))
+    geometry = FEGeometry(tp_space, reshape(geom_coeffs_tp, :, 2))
 
-    return geometry, geom_coeffs_tp, get_geometry(tp_space)
+    return geometry, geom_coeffs_tp, get_parametric_geometry(tp_space)
 end
 
 """
@@ -785,8 +786,8 @@ end
 Generate degenerate control points for a given number of poloidal and radial divisions.
 
 # Arguments
-- n_p::Int: Number of poloidal divisions.
-- n_r::Int: Number of radial divisions.
+- n_θ::Int: Number of poloidal control points.
+- n_r::Int: Number of radial control points.
 - R::Float64: Radius of the polar domain.
 
 # Returns
@@ -794,135 +795,15 @@ Generate degenerate control points for a given number of poloidal and radial div
 - radii::Vector{Float64}: The radii values.
 - theta::Vector{Float64}: The theta values.
 """
-function _build_standard_degenerate_control_points(n_p::Int, n_r::Int, R::Float64)
+function _build_standard_degenerate_control_points(n_θ::Int, n_r::Int, R::Float64)
     radii = LinRange(0.0, R, n_r)
-    theta = 2 * pi .+ (1 .- 2 .* (1:n_p)) .* pi / n_p
-    degenerate_control_points = zeros(Float64, n_p, n_r, 2)
+    theta = LinRange(0.0, 2π, n_θ + 1)
+    degenerate_control_points = zeros(Float64, n_θ, n_r, 2)
     # the control points that are identical to the tensor-product control points
-    for idx in Iterators.product(1:n_p, 1:n_r)
-        degenerate_control_points[idx[1], idx[2], 1] = radii[idx[2]] * cos(theta[idx[1]])
-        degenerate_control_points[idx[1], idx[2], 2] = radii[idx[2]] * sin(theta[idx[1]])
+    for (t, r) in Iterators.product(1:n_θ, 1:n_r)
+        degenerate_control_points[t, r, 1] = radii[r] * cos(theta[t])
+        degenerate_control_points[t, r, 2] = radii[r] * sin(theta[t])
     end
 
     return degenerate_control_points, radii, theta
-end
-
-# ################################################################################
-# # Masking for hierarchical spaces
-# ################################################################################
-
-# function create_evaluation_mask_from_hierarchical_mesh(
-#     hierarchical_space::FunctionSpaces.HierarchicalFiniteElementSpace{manifold_dim, S, T};
-#     exclude_elements::Vector{Int}=Int[],
-# ) where {
-#     manifold_dim,
-#     S <: FunctionSpaces.AbstractFESpace{manifold_dim, 1},
-#     T <: FunctionSpaces.AbstractTwoScaleOperator,
-# }
-#     # initialize trivial evaluation mask for first level space
-#     base_space = FunctionSpaces.get_space(hierarchical_space, 1)
-#     # number of elements in base mesh
-#     num_elements_base = FunctionSpaces.get_num_elements(base_space)
-#     # get element vertices for the base space
-#     base_element_vertices = [
-#         FunctionSpaces.get_element_vertices(base_space, i) for i in 1:num_elements_base
-#     ]
-
-#     # number of elements in evaluation mask (i.e., the active hierarchical mesh)
-#     num_elements = FunctionSpaces.get_num_elements(hierarchical_space)
-#     # get eval to base element index map
-#     element_idx_map = zeros(Int64, num_elements)
-#     # get element vertices for the eval mask
-#     eval_element_vertices = Vector{NTuple{manifold_dim, Vector{Float64}}}(
-#         undef, num_elements
-#     )
-#     for i in 1:num_elements
-#         element_level, element_level_id = FunctionSpaces.convert_to_element_level_and_level_id(
-#             hierarchical_space, i
-#         )
-#         eval_element_vertices[i] = FunctionSpaces.get_element_vertices(
-#             FunctionSpaces.get_space(hierarchical_space, element_level), element_level_id
-#         )
-#         element_idx_map[i] = FunctionSpaces.get_element_ancestor(
-#             hierarchical_space.two_scale_operators,
-#             element_level_id,
-#             element_level,
-#             element_level - 1,
-#         )
-#     end
-
-#     # allocate memory for translations and scalings
-#     translations = Vector{NTuple{manifold_dim, Float64}}(undef, num_elements)
-#     scalings = Vector{NTuple{manifold_dim, Float64}}(undef, num_elements)
-
-#     # create length scales (i.e., ratios of child and ancestor)
-#     for element_idx in 1:num_elements
-#         element_idx_base = element_idx_map[element_idx]
-#         base_el_verts = base_element_vertices[element_idx_base]
-#         eval_el_verts = eval_element_vertices[element_idx]
-
-#         length_scales =
-#             [eval_el_verts[k][2] - eval_el_verts[k][1] for k in 1:manifold_dim] ./ [base_el_verts[k][2] - base_el_verts[k][1] for k in 1:manifold_dim]
-#         scalings[element_idx] = tuple(length_scales...)
-
-#         translations[element_idx] = tuple(
-#             [
-#                 (eval_el_verts[k][1] - base_el_verts[k][1]) /
-#                 (base_el_verts[k][2] - base_el_verts[k][1]) for k in 1:manifold_dim
-#             ]...,
-#         )
-#     end
-
-#     # create corresponding evaluation mask
-#     E = EvaluationMask.AffineEvaluationMask(
-#         num_elements, num_elements_base, element_idx_map, translations, scalings
-#     )
-#     # return trimmed mask
-#     return EvaluationMask.trim_evaluation_mask(E, exclude_elements)
-# end
-
-############################################################################################
-#                                     DiscreteGeometry                                     #
-############################################################################################
-
-function DiscreteGeometry(
-    space::S, coefficients::Matrix{T}
-) where {
-    manifold_dim, num_patches, S <: AbstractFESpace{manifold_dim, 1, num_patches}, T <: Real
-}
-    image_dim = size(coefficients, 2)
-    num_elements = get_num_elements(space)
-    num_elements_per_patch = get_num_elements_per_patch(space)
-    function evaluable_function(
-        element_id::Int, xi::Points.AbstractPoints{manifold_dim}, num_derivatives::Int=0
-    )
-        space_basis, basis_indices = evaluate(space, element_id, xi, num_derivatives)
-        eval = Vector{Vector{Matrix{Float64}}}(undef, num_derivatives + 1) # 1 component
-        num_points = Points.get_num_points(xi)
-        for i in eachindex(eval)
-            num_ders = length(space_basis[i])
-            eval[i] = Vector{Matrix{Float64}}(undef, num_ders)
-            for j in eachindex(eval[i])
-                eval[i][j] = Matrix{Float64}(undef, num_points, image_dim)
-                for l in 1:image_dim
-                    eval[i][j][:, l] = space_basis[i][j][1] * coefficients[basis_indices, l]
-                end
-            end
-        end
-
-        return eval
-    end
-
-    function element_length_function(element_id::Int)
-        return Geometry.get_element_lengths(get_geometry(space), element_id)
-    end
-
-    return Geometry.DiscreteGeometry(
-        manifold_dim,
-        image_dim,
-        num_elements,
-        evaluable_function,
-        element_length_function,
-        num_elements_per_patch,
-    )
 end

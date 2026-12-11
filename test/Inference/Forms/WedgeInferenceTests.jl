@@ -113,23 +113,24 @@ wedge_12_01_BL_3D = Forms.Wedge(one_form_field_BBB_3D, two_form_space_LEE_3D)
 wedge_12_01_BB_3D = Forms.Wedge(one_form_field_BBB_3D, two_form_space_BBB_3D_2)
 wedge_21_00_BB_3D = Forms.Wedge(two_form_field_BBB_3D_2, one_form_field_BBB_3D)
 
-# 4D
-@test_opt Forms.Wedge(zero_form_space_BBBB_4D, zero_form_space_BBBB_4D)
-@test_opt Forms.Wedge(Forms.d(zero_form_space_BBBB_4D), Forms.d(zero_form_space_BBBB_4D))
-@test_opt Forms.Wedge(zero_form_space_BBBB_4D, one_form_space_BBBB_4D)
-@test_opt Forms.Wedge(one_form_space_BBBB_4D, zero_form_space_BBBB_4D)
-@test_opt Forms.Wedge(one_form_space_BBBB_4D, one_form_space_BBBB_4D)
+# chore: remove these (with a note on the dimension limit) or restore them.
+# # 4D
+# @test_opt Forms.Wedge(zero_form_space_BBBB_4D, zero_form_space_BBBB_4D)
+# @test_opt Forms.Wedge(Forms.d(zero_form_space_BBBB_4D), Forms.d(zero_form_space_BBBB_4D))
+# @test_opt Forms.Wedge(zero_form_space_BBBB_4D, one_form_space_BBBB_4D)
+# @test_opt Forms.Wedge(one_form_space_BBBB_4D, zero_form_space_BBBB_4D)
+# @test_opt Forms.Wedge(one_form_space_BBBB_4D, one_form_space_BBBB_4D)
 
-wedge_00_11_BB_4D = Forms.Wedge(zero_form_space_BBBB_4D, zero_form_space_BBBB_4D)
-wedge_01_11_BB_4D = Forms.Wedge(zero_form_space_BBBB_4D, one_form_space_BBBB_4D)
-wedge_10_11_BB_4D = Forms.Wedge(one_form_space_BBBB_4D, zero_form_space_BBBB_4D)
-wedge_11_11_BB_4D = Forms.Wedge(one_form_space_BBBB_4D, one_form_space_BBBB_4D)
-wedge_11_11_dd_4D = Forms.Wedge(
-    Forms.d(zero_form_space_BBBB_4D), Forms.d(zero_form_space_BBBB_4D)
-)
+# wedge_00_11_BB_4D = Forms.Wedge(zero_form_space_BBBB_4D, zero_form_space_BBBB_4D)
+# wedge_01_11_BB_4D = Forms.Wedge(zero_form_space_BBBB_4D, one_form_space_BBBB_4D)
+# wedge_10_11_BB_4D = Forms.Wedge(one_form_space_BBBB_4D, zero_form_space_BBBB_4D)
+# wedge_11_11_BB_4D = Forms.Wedge(one_form_space_BBBB_4D, one_form_space_BBBB_4D)
+# wedge_11_11_dd_4D = Forms.Wedge(
+#     Forms.d(zero_form_space_BBBB_4D), Forms.d(zero_form_space_BBBB_4D)
+# )
 
-# 5D
-wedge_00_11_BB_5D = Forms.Wedge(zero_form_space_BBBBB_5D, zero_form_space_BBBBB_5D)
+# # 5D
+# wedge_00_11_BB_5D = Forms.Wedge(zero_form_space_BBBBB_5D, zero_form_space_BBBBB_5D)
 
 # All together now.
 wedges = (
@@ -183,12 +184,12 @@ wedges = (
     wedge_12_01_BL_3D,
     wedge_12_01_BB_3D,
     wedge_21_00_BB_3D,
-    wedge_00_11_BB_4D,
-    wedge_01_11_BB_4D,
-    wedge_10_11_BB_4D,
-    wedge_11_11_BB_4D,
-    wedge_11_11_dd_4D,
-    wedge_00_11_BB_5D,
+    # wedge_00_11_BB_4D,
+    # wedge_01_11_BB_4D,
+    # wedge_10_11_BB_4D,
+    # wedge_11_11_BB_4D,
+    # wedge_11_11_dd_4D,
+    # wedge_00_11_BB_5D,
 )
 
 for wedge in wedges

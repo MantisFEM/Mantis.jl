@@ -8,28 +8,28 @@ end
 @testset "MappedGeometry" begin
     include("MappedGeometryTests.jl")
 end
-@testset "DiscreteGeometry" begin
-    include("DiscreteGeometryTests.jl")
-end
 @testset "TensorProductGeometry" begin
     include("TensorProductGeometryTests.jl")
+end
+@testset "FEGeometry" begin
+    # nitpick: the file is still called `DiscreteGeometryTests.jl`, but it tests
+    # `FEGeometry`.
+    include("DiscreteGeometryTests.jl")
 end
 @testset "UnstructuredGeometry" begin
     include("UnstructuredGeometryTests.jl")
 end
-
-@testset "HierarchicalGeometry" verbose = true begin
-    include("HierarchicalGeometryTests.jl")
+@testset "SkeletonGeometry" begin
+    include("SkeletonGeometryTests.jl")
 end
-
 @testset "Metric" begin
     include("MetricTests.jl")
 end
 @testset "ErrorBehaviour" begin
     include("GeometryErrorsTests.jl")
 end
-@testset "EvaluationMask" verbose = true begin
-    include("EvaluationMask/runtests.jl")
+@testset "Hierarchical" verbose = true begin
+    include("Hierarchical/runtests.jl")
 end
 
 end

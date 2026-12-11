@@ -1,11 +1,11 @@
 """
-    DirectSumSpace{manifold_dim, num_components, num_patches, F} <:
-       AbstractFESpace{manifold_dim, num_components, num_patches}
+    DirectSumSpace{manifold_dim, num_components, F} <:
+       AbstractFESpace{manifold_dim, num_components}
 
 A multi-component space that is the direct sum of `num_components` scalar function spaces.
-Consequently, their basis functions are evaluated independently and arranged in a
-block-diagonal matrix. Each scalar function space contributes to a separate component of
-the multi-component space.
+Consequently, their basis functions are evaluated independently. Each scalar function space
+contributes to a separate component of the multi-component space, so the extraction has the
+block pattern `((1, 1), ..., (num_components, num_components))` with identity blocks.
 
 # Fields
 - `component_spaces::F`: Tuple of `num_components` scalar function spaces
@@ -14,8 +14,8 @@ the multi-component space.
 - `num_elements::Int`: Number of elements in the space.
 - `space_dim::Int`: Dimension of the space, i.e., the number of global d.o.f.s.
 """
-struct DirectSumSpace{manifold_dim, num_components, num_patches, F} <:
-       AbstractFESpace{manifold_dim, num_components, num_patches}
+struct DirectSumSpace{manifold_dim, num_components, F} <:
+       AbstractFESpace{manifold_dim, num_components}
     component_spaces::F
     basis_offsets::NTuple{num_components, Int}
     space_dim::Int
@@ -25,8 +25,7 @@ struct DirectSumSpace{manifold_dim, num_components, num_patches, F} <:
     ) where {
         manifold_dim,
         num_components,
-        num_patches,
-        F <: NTuple{num_components, AbstractFESpace{manifold_dim, 1, num_patches}},
+        F <: NTuple{num_components, AbstractFESpace{manifold_dim, 1}},
     }
         first_space = first(component_spaces)
         foreach(space -> check_geometry(first_space, space), Base.tail(component_spaces))
@@ -48,7 +47,7 @@ struct DirectSumSpace{manifold_dim, num_components, num_patches, F} <:
             end
         end
 
-        return new{manifold_dim, num_components, num_patches, F}(
+        return new{manifold_dim, num_components, F}(
             component_spaces, NTuple{num_components, Int}(basis_offsets), max_global_dof
         )
     end
@@ -70,6 +69,10 @@ function get_num_basis(space::DirectSumSpace, element_id::Int)
     return num_basis
 end
 
+function get_num_basis(space::DirectSumSpace, element_id::Int, component_id::Int)
+    return get_num_basis(get_component_spaces(space)[component_id], element_id)
+end
+
 function get_geometry(space::DirectSumSpace)
     # The geometries of each of the component spaces are enforced to be equal, so we can
     # just pick the first.
@@ -81,12 +84,29 @@ function get_parametric_geometry(space::DirectSumSpace)
 end
 
 function get_basis_indices(space::DirectSumSpace, element_id::Int)
-    basis_indices_per_component = ntuple(get_num_components(space)) do i
-        return get_basis_indices(get_component_spaces(space)[i], element_id) .+
-               get_dof_offsets(space, i)
+    basis_indices_per_component = ntuple(
+        component_id -> get_basis_indices(space, element_id, component_id),
+        get_num_components(space),
+    )
+
+    return vcat(basis_indices_per_component...)
+end
+
+function get_basis_indices(space::DirectSumSpace, element_id::Int, component_id::Int)
+    return get_basis_indices(get_component_spaces(space)[component_id], element_id) .+
+           get_dof_offsets(space, component_id)
+end
+
+# The basis indices of the element are the concatenation of those of each component (see
+# `get_basis_indices`), so each component occupies a contiguous range of columns.
+function get_local_basis_indices(space::DirectSumSpace, element_id::Int, component_id::Int)
+    component_spaces = get_component_spaces(space)
+    offset = 0
+    for i in 1:(component_id - 1)
+        offset += get_num_basis(component_spaces[i], element_id)
     end
 
-    return Base.typed_vcat(Int, basis_indices_per_component...)
+    return (offset + 1):(offset + get_num_basis(component_spaces[component_id], element_id))
 end
 
 function get_dof_offsets(space::DirectSumSpace)
@@ -128,47 +148,30 @@ function get_dof_partition(space::DirectSumSpace)
 end
 
 function get_local_basis(
-    space::DirectSumSpace{manifold_dim, num_components, num_patches},
+    space::DirectSumSpace{manifold_dim, 1},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
     nderivatives::Int,
-    component_id::Int=1,
+) where {manifold_dim}
+    return evaluate(only(get_component_spaces(space)), element_id, xi, nderivatives)
+end
+
+function get_block_pattern(
+    ::DirectSumSpace{manifold_dim, num_components}
+) where {manifold_dim, num_components}
+    return ntuple(component_id -> (component_id, component_id), num_components)
+end
+
+function get_num_input_components(
+    ::DirectSumSpace{manifold_dim, num_components, num_patches}
 ) where {manifold_dim, num_components, num_patches}
-    evals, _ = evaluate(
-        get_component_spaces(space)[component_id], element_id, xi, nderivatives
-    )
-    return evals
+    return num_components
 end
 
-function get_basis_permutation(space::DirectSumSpace, element_id::Int, component_id::Int=1)
-    endpoint = 0
-    start = 0
-    # Cumulative sum to find the correct range of basis functions for the specified
-    # component. We start with computing the endpoint of the range, and then compute
-    # the start from that, so that it automatically works for the first component as well
-    # (where the start is 1).
-    for i in 1:component_id
-        # The components of the DirectSumSpace are enforced (in the constructor) to be
-        # single-component spaces, so we must use `1` as the second component id here.
-        lbp = length(get_basis_permutation(get_component_spaces(space)[i], element_id, 1))
-        endpoint += lbp
-
-        if i == component_id
-            start = endpoint - lbp + 1
-        end
-    end
-
-    return start:endpoint
-end
-
-function get_extraction(space::DirectSumSpace, element_id::Int, component_id::Int)
-    return LinearAlgebra.I, get_basis_permutation(space, element_id, component_id)
-end
-
-function get_extraction_coefficients(
-    space::DirectSumSpace, element_id::Int, component_id::Int
-)
-    return LinearAlgebra.I
+function get_extraction_blocks(
+    ::DirectSumSpace{manifold_dim, num_components, num_patches}, element_id::Int
+) where {manifold_dim, num_components, num_patches}
+    return ntuple(_ -> LinearAlgebra.I, num_components)
 end
 
 function get_support(space::DirectSumSpace, basis_id::Int)

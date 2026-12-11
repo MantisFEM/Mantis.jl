@@ -55,9 +55,8 @@ struct FormSpace{manifold_dim, form_rank, S, F, L} <:
     ) where {
         manifold_dim,
         num_components,
-        num_patches,
         S,
-        F <: FunctionSpaces.AbstractFESpace{manifold_dim, num_components, num_patches},
+        F <: FunctionSpaces.AbstractFESpace{manifold_dim, num_components},
     }
         if (form_rank == 0 || form_rank == manifold_dim) && (num_components > 1)
             throw(
@@ -125,9 +124,10 @@ function evaluate(
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
 ) where {manifold_dim, form_rank}
-    evaluations_fe, basis_indices = FunctionSpaces.evaluate(
-        get_fe_space(get_form(form)), element_id, xi, 0
-    )
+    fe_space = get_fe_space(get_form(form))
+    form_evals = FunctionSpaces.evaluate(fe_space, element_id, xi, 0)[1][1]
+    # All components share the same basis indices, and `expression_rank=1`.
+    form_indices = [FunctionSpaces.get_basis_indices(fe_space, element_id)]
 
-    return evaluations_fe[1][1], [basis_indices]
+    return form_evals, form_indices
 end

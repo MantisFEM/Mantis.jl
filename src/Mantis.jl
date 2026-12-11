@@ -4,10 +4,10 @@ module Mantis
 #                                         Includes                                         #
 ############################################################################################
 include("GeneralHelpers/GeneralHelpers.jl")
-include("Mesh/Mesh.jl")
+include("Topology/Topology.jl")
 include("TensorProducts/TensorProducts.jl")
 include("Points/Points.jl")
-include("Hierarchy/Hierarchy.jl")
+include("Hierarchical/Hierarchical.jl")
 include("Geometry/Geometry.jl")
 include("FunctionSpaces/FunctionSpaces.jl")
 include("Quadrature/Quadrature.jl")
@@ -21,11 +21,11 @@ include("Plot/Plot.jl")
 #                                         Exports                                          #
 ############################################################################################
 # Exported modules. Note that GeneralHelpers is not explicitly exported.
-export Mesh,
+export Topology,
     Points,
     Quadrature,
     TensorProducts,
-    Hierarchy,
+    Hierarchical,
     FunctionSpaces,
     Geometry,
     Forms,

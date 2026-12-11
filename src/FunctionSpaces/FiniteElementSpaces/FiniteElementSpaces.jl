@@ -17,13 +17,10 @@ function get_component_spaces(space::AbstractFESpace)
     return space.component_spaces
 end
 
-function get_component_spaces(
-    space::AbstractFESpace{manifold_dim, 1, num_patches}
-) where {manifold_dim, num_patches}
+function get_component_spaces(space::AbstractFESpace{manifold_dim, 1}) where {manifold_dim}
     return (space,)
 end
 
-# Extractions, basis indices, num basis, etc.
 """
     get_extraction_operator(space::AbstractFESpace)
 
@@ -48,65 +45,109 @@ function get_extraction_operator(space::AbstractFESpace)
 end
 
 """
-    get_extraction(space::AbstractFESpace, element_id::Int, component_id::Int=1)
+    get_block_pattern(space::AbstractFESpace)
 
-Returns the extraction coefficients and indices of the supported basis functions on the
-given element `element_id` for the given component `component_id`.
-
-# Arguments
-- `space::AbstractFESpace`: A finite element space.
-- `element_id::Int`: Identifier of the element.
-- `component_id::Int=1`: The component ID. This is only relevant for multi-component
-    spaces, and thus defaults to 1. While it is not needed for single-component spaces, it
-    is still required for the function signature.
-
-# Returns
-- `::Matrix{Float64}`: The extraction coefficients.
-- `::Vector{Int}`: The (global) basis functions supported on this element.
-
-# Exceptions
-- Error "no field 'extraction_op'": This error is thrown if no extraction operator is
-    defined for `space`, and there is no specific `get_extraction` method for `space`
-    either.
+Returns the block pattern of the extraction of `space`: the `(input, output)` component pair
+of each structurally non-zero extraction coefficient block. See [`ExtractionOperator`](@ref)
+for more details.
 """
-function get_extraction(space::AbstractFESpace, element_id::Int, component_id::Int=1)
-    return get_extraction(get_extraction_operator(space), element_id, component_id)
+function get_block_pattern(space::AbstractFESpace)
+    return get_block_pattern(get_extraction_operator(space))
+end
+
+"""
+    get_num_input_components(space::AbstractFESpace)
+
+Returns the number of input components of the extraction of `space`, i.e. the largest input
+component in [`get_block_pattern`](@ref). See [`ExtractionOperator`](@ref) for more details.
+"""
+function get_num_input_components(space::AbstractFESpace)
+    return get_num_input_components(get_extraction_operator(space))
+end
+
+"""
+    get_extraction_blocks(space::AbstractFESpace, element_id::Int)
+
+Returns all structurally non-zero extraction coefficient blocks on element `element_id`, in
+the order given by [`get_block_pattern`](@ref).
+"""
+function get_extraction_blocks(space::AbstractFESpace, element_id::Int)
+    return get_extraction_blocks(get_extraction_operator(space), element_id)
 end
 
 """
     get_extraction_coefficients(
-        space::AbstractFESpace, element_id::Int, component_id::Int=1
+        space::AbstractFESpace,
+        element_id::Int,
+        input_component_id::Int,
+        output_component_id::Int,
     )
 
-Returns the extraction coefficients on the given element.
+Returns the extraction coefficient block on element `element_id` that maps the local basis
+of input component `input_component_id` to the basis functions of output component
+`output_component_id`. The columns of the block correspond to `get_basis_indices(space,
+element_id, output_component_id)`.
+"""
+function get_extraction_coefficients(
+    space::AbstractFESpace,
+    element_id::Int,
+    input_component_id::Int,
+    output_component_id::Int,
+)
+    block_id = _get_block_id(
+        get_block_pattern(space), input_component_id, output_component_id
+    )
+
+    return get_extraction_coefficients(space, element_id, block_id)
+end
+
+"""
+    get_extraction_coefficients(space::AbstractFESpace, element_id::Int, block_id::Int)
+
+Returns the `block_id`-th extraction coefficient block on element `element_id`, following
+the order of [`get_block_pattern`](@ref).
 
 # Arguments
 - `space::AbstractFESpace`: A finite element space.
 - `element_id::Int`: Identifier of the element.
-- `component_id::Int=1`: The component ID. This is only relevant for multi-component
-    spaces, and thus defaults to 1. While it is not needed for single-component spaces, it
-    is still required for the function signature.
+- `block_id::Int`: Position of the block in the block pattern.
 
 # Returns
-- `::Matrix{Float64}`: The extraction coefficients on the requested element.
+- `::TE`: The extraction coefficient block. The type `TE` is matrix-like.
+"""
+function get_extraction_coefficients(space::AbstractFESpace, element_id::Int, block_id::Int)
+    return get_extraction_blocks(space, element_id)[block_id]
+end
+
+"""
+    get_extraction_coefficients(
+        space::AbstractFESpace, element_id::Int
+    )
+
+Returns the extraction coefficients of a single-component space on element `element_id`.
+
+# Arguments
+- `space::AbstractFESpace`: A single-component finite element space.
+- `element_id::Int`: Identifier of the element.
+
+# Returns
+- `::TE`: The extraction coefficients. The type `TE` is matrix-like.
 
 # Exceptions
-- Error "no field 'extraction_op'": This error is thrown if no extraction operator is
-    defined for `space`, and there is no specific `get_extraction_coefficients` method for
-    `space` either.
+- `ArgumentError`: If the space has more than one extraction coefficient block.
 """
-function get_extraction_coefficients(
-    space::AbstractFESpace, element_id::Int, component_id::Int=1
-)
-    return get_extraction_coefficients(
-        get_extraction_operator(space), element_id, component_id
-    )
+function get_extraction_coefficients(space::AbstractFESpace, element_id::Int)
+    # By using only we guarantee that there is only one extraction block, since this method
+    # has no `block_id` parameter.
+    return only(get_extraction_blocks(space, element_id))
 end
 
 """
     get_basis_indices(space::AbstractFESpace, element_id::Int)
 
-Get the global indices of the basis functions of `space` on element `element_id`.
+Get the global indices of the basis functions of `space` on element `element_id`. For
+multi-component spaces, these are the indices of all basis functions with at least one
+non-zero component on the element.
 
 # Arguments
 - `space::AbstractFESpace`: Finite element space.
@@ -116,43 +157,57 @@ Get the global indices of the basis functions of `space` on element `element_id`
 - `::TI`: Global indices of the basis functions supported on this element. The type `TI`
     is an vector-like object with integer type elements. See the documentation of `space` or
     [`Indices`](@ref) for more details.
-
-
-# Exceptions
-- Error "no field 'extraction_op'": This error is thrown if no extraction operator is
-    defined for `space`, and there is no specific `get_basis_indices` method for `space`
-    either.
 """
 function get_basis_indices(space::AbstractFESpace, element_id::Int)
     return get_basis_indices(get_extraction_operator(space), element_id)
 end
 
 """
-    get_basis_permutation(space::AbstractFESpace, element_id::Int, component_id::Int=1)
+    get_basis_indices(space::AbstractFESpace, element_id::Int, component_id::Int)
 
-Get the permutation' of the basis indices. This tells the `evaluate` function to which basis
-on an element the evaluations correspond.
+Get the global indices of the basis functions of `space` whose `component_id`-th component
+is non-zero on element `element_id`. These correspond to the columns of the extraction
+coefficient blocks of output component `component_id`. Their positions in
+`get_basis_indices(space, element_id)`, i.e. the non-zero columns of the `component_id`-th
+component returned by [`evaluate`](@ref), are given by [`get_local_basis_indices`](@ref).
 
 # Arguments
 - `space::AbstractFESpace`: Finite element space.
 - `element_id::Int`: Identifier of the element.
-- `component_id::Int=1`: The component ID. This is only relevant for multi-component
-    spaces, and thus defaults to 1. While it is not needed for single-component spaces, it
-    is still required for the function signature.
+- `component_id::Int`: The (output) component.
 
 # Returns
-- `::TJ`: Permutations of indices of the basis functions supported on this element. The type
-    `TJ` is a vector-like object with integer type elements. See the documentation of
-    `space` or [`Indices`](@ref) for more details.
-
-
-# Exceptions
-- Error "no field 'extraction_op'": This error is thrown if no extraction operator is
-    defined for `space`, and there is no specific `get_basis_indices` method for `space`
-    either.
+- `::TI`: Global indices of the basis functions of the given component on this element.
+    The type `TI` is an vector-like object with integer type elements. See the documentation
+    of `space` or [`Indices`](@ref) for more details.
 """
-function get_basis_permutation(space::AbstractFESpace, element_id::Int, component_id::Int=1)
-    return get_basis_permutation(get_extraction_operator(space), element_id, component_id)
+function get_basis_indices(space::AbstractFESpace, element_id::Int, component_id::Int)
+    return get_basis_indices(get_extraction_operator(space), element_id, component_id)
+end
+
+"""
+    get_local_basis_indices(space::AbstractFESpace, element_id::Int, component_id::Int)
+
+Get the positions, within `get_basis_indices(space, element_id)`, of the basis functions of
+`space` whose `component_id`-th component is non-zero on element `element_id`. These are the
+(possibly) non-zero columns of the `component_id`-th component returned by
+[`evaluate`](@ref), and satisfy
+```julia
+get_basis_indices(space, element_id)[get_local_basis_indices(space, element_id, component_id)] ==
+    get_basis_indices(space, element_id, component_id)
+```
+
+# Arguments
+- `space::AbstractFESpace`: Finite element space.
+- `element_id::Int`: Identifier of the element.
+- `component_id::Int`: The (output) component.
+
+# Returns
+- `::AbstractVector{Int}`: Local indices of the basis functions of the given component on
+    this element.
+"""
+function get_local_basis_indices(space::AbstractFESpace, element_id::Int, component_id::Int)
+    return get_local_basis_indices(get_extraction_operator(space), element_id, component_id)
 end
 
 """
@@ -198,6 +253,24 @@ function get_num_basis(space::AbstractFESpace, element_id::Int)
 end
 
 """
+    get_num_basis(space::AbstractFESpace, element_id::Int, component_id::Int)
+
+Get the number of basis functions of the finite element space `space` whose `component_id`-th
+component is non-zero on element `element_id`.
+
+# Arguments
+- `space::AbstractFESpace`: Finite element space.
+- `element_id::Int`: Indentifier of the element.
+- `component_id::Int`: The (output) component.
+
+# Returns
+- `::Int`: Number of basis functions of the given component on the given element.
+"""
+function get_num_basis(space::AbstractFESpace, element_id::Int, component_id::Int)
+    return length(get_basis_indices(space, element_id, component_id))
+end
+
+"""
     get_dof_partition(space::AbstractFESpace)
 
 Retrieve and return the degrees of freedom (d.o.f.s) partition for `space`.
@@ -212,6 +285,59 @@ Retrieve and return the degrees of freedom (d.o.f.s) partition for `space`.
 """
 function get_dof_partition(space::AbstractFESpace)
     return space.dof_partition
+end
+
+function get_dofs(
+    space::AbstractFESpace, patch_id::Int, object_dim::Int, object_local_id::Int
+)
+    patch = Topology.get_topological_patch(get_topology(space))
+    dof_division = Topology.id_to_dof_division(patch, object_dim, object_local_id)
+
+    return get_dof_partition(space)[patch_id][dof_division]
+end
+
+# nitpick: these methods have no line breaks between them, or docstrings
+function get_interior_dofs(space::AbstractFESpace, patch_id::Int)
+    return get_dofs(space, patch_id, get_manifold_dim(space), 1)
+end
+function get_interior_dofs(space::AbstractFESpace)
+    # issue(blocking): this will throw an error if the collection is empty. The fix is easy,
+    # we just need to add `init=Int[]` to mapreduce
+    return mapreduce(i -> get_interior_dofs(space, i), vcat, 1:get_num_patches(space))
+end
+function get_interface_dofs(space::AbstractFESpace)
+    topology = get_topology(space)
+    boundaries, interfaces = Topology.get_boundaries_and_interfaces(topology)
+    local_ids = Tuple{Int, Int, Int}[]
+    for interface in interfaces
+        dim = interface[1]
+        interface_id = interface[2]
+        patch_id = topology[dim + 1, get_manifold_dim(space) + 1][interface_id][1] # There is only one patch.
+        local_interface_id = Topology.get_local_id(topology, patch_id, interface_id, dim)
+        push!(local_ids, (patch_id, dim, local_interface_id))
+    end
+
+    # suggestion(non-blocking): for a space like `DirectSumSpace`, where the dof_partition
+    # is computed on the fly, this will recompute it for every local_ids combination. Might
+    # be best to reuse the dof partition.
+    return mapreduce(i -> get_dofs(space, i[1], i[2], i[3]), vcat, local_ids)
+end
+function get_boundary_dofs(space::AbstractFESpace, include_boundary_interfaces=true)
+    topology = get_topology(space)
+    boundaries, interfaces = Topology.get_boundaries_and_interfaces(topology)
+    if include_boundary_interfaces
+        boundaries = vcat(boundaries, Topology.get_interfaces_on_boundary(topology))
+    end
+    local_ids = Tuple{Int, Int, Int}[]
+    for boundary in boundaries
+        dim = boundary[1]
+        boundary_id = boundary[2]
+        patch_id = topology[dim + 1, get_manifold_dim(space) + 1][boundary_id][1] # There is only one patch.
+        local_boundary_id = Topology.get_local_id(topology, patch_id, boundary_id, dim)
+        push!(local_ids, (patch_id, dim, local_boundary_id))
+    end
+
+    return mapreduce(i -> get_dofs(space, i[1], i[2], i[3]), vcat, local_ids)
 end
 
 """
@@ -245,13 +371,10 @@ function get_max_local_dim(space::AbstractFESpace)
     return max_local_dim
 end
 
-function get_max_local_dim(
-    space::AbstractFESpace{manifold_dim, 1, num_patches}
-) where {manifold_dim, num_patches}
+function get_max_local_dim(space::AbstractFESpace{manifold_dim, 1}) where {manifold_dim}
     return error("'get_max_local_dim' not implemented for $(typeof(space))")
 end
 
-# Functions related to the underlying geometry.
 """
     get_geometry(space::AbstractFESpace)
 
@@ -265,6 +388,16 @@ Get the geometry underlying the given `space`.
 """
 function get_geometry(space::AbstractFESpace)
     return space.geometry
+end
+
+"""
+    get_topology(space::AbstractFESpace)
+
+type: is build -> is built. (elsewhere in the document)
+Get the topology of the geometry on which the given `space` is build.
+"""
+function get_topology(space::AbstractFESpace)
+    return Geometry.get_topology(get_geometry(space))
 end
 
 """
@@ -306,7 +439,7 @@ Get the number of elements per patch of the underlying geometry.
 - `space::AbstractFESpace`: A finite element space.
 
 # Returns
-- `::NTuple{num_patches, Int}`: The number of elements per patch.
+- `::Vector{Int}`: The number of elements per patch.
 """
 function get_num_elements_per_patch(space::AbstractFESpace)
     return Geometry.get_num_elements_per_patch(get_geometry(space))
@@ -418,62 +551,114 @@ function get_element_vertices(space::AbstractFESpace, element_id::Int)
     return Geometry.get_element_vertices(get_geometry(space), element_id)
 end
 
-# Evaluations and local bases.
+"""
+    _check_single_component_id(component_id::Int)
+
+Checks that `component_id` is a valid component of a single-component space, i.e. that it is
+equal to 1.
+
+# Exceptions
+- `ArgumentError`: If `component_id` is not 1.
+"""
+function _check_single_component_id(component_id::Int)
+    if !isone(component_id)
+        return throw(
+            ArgumentError(
+                LazyString(
+                    "Single-component spaces only have component 1. Asked for component ",
+                    component_id,
+                    ".",
+                ),
+            ),
+        )
+    end
+
+    return nothing
+end
+
 """
     get_local_basis(
-        space::AbstractFESpace{manifold_dim, num_components, num_patches},
+        space::AbstractFESpace{manifold_dim},
         element_id::Int,
-        xi::NTuple{manifold_dim,Vector{Float64}},
+        xi::Points.AbstractPoints{manifold_dim},
         nderivatives::Int,
-        component_id::Int=1,
-    ) where {manifold_dim, num_components, num_patches}
+        component_id::Int,
+    ) where {manifold_dim}
 
-Evaluates the local basis functions used to construct the finite element space `space`. The
-default for multi-component spaces are the component spaces. There is no default for single-
-component spaces. Single-component spaces are expected to have a specialised implementation.
+Evaluates the local basis functions of input component `component_id` used to construct the
+finite element space `space`. The default for multi-component spaces are the component
+spaces. Single-component spaces only check that `component_id` is 1, and then call
+`get_local_basis(space, element_id, xi, nderivatives)`, which they are expected to
+implement.
 
 # Arguments
-- `space::AbstractFESpace{manifold_dim, num_components, num_patches}`: A finite element
-    space.
+- `space::AbstractFESpace{manifold_dim}`: A finite element space.
 - `element_id::Int`: The indentifier of the element.
 - `xi::Points.AbstractPoints{manifold_dim}`: The coordinates at which to evaluate the
     basis functions. These coordinates are in the **canonical** domain, and thus always lie
     in the interval `[0, 1]`. The coordinates have to be given per dimension. Multi-
     dimensional spaces are evaluated on the tensor product of the given coordinates.
 - `nderivatives::Int`: The number of derivatives to compute.
-- `component_id::Int=1`: The component ID. This is only relevant for multi-component
-    spaces, and thus defaults to 1. While it is not needed for single-component spaces, it
-    is still required for the function signature.
+- `component_id::Int`: The input component. See [`get_block_pattern`](@ref).
 
 # Returns
 - `::Vector{Vector{Vector{Matrix{Float64}}}}`: A nested vector structure containing the
     local basis functions and their derivatives. The first level of nesting corresponds to
     the order of the derivatives. The second level corresponds to a specific derivative. The
     third level corresponds to the component. The matrix contains the actual evaluations.
-    See [`get_derivative_idx`](@ref Mantis.GeneralHelpers.get_derivative_idx) for more details
-    on the order in which the derivatives are stored.
+    See [`get_derivative_idx`](@ref Mantis.GeneralHelpers.get_derivative_idx) for more
+    details on the order in which the derivatives are stored.
 """
 function get_local_basis(
-    space::AbstractFESpace{manifold_dim, num_components, num_patches},
+    space::AbstractFESpace{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
     nderivatives::Int,
-    component_id::Int=1,
-) where {manifold_dim, num_components, num_patches}
-    vals, _ = evaluate(
-        get_component_spaces(space)[component_id], element_id, xi, nderivatives
-    )
+    component_id::Int,
+) where {manifold_dim}
+    return evaluate(get_component_spaces(space)[component_id], element_id, xi, nderivatives)
+end
 
-    return vals
+function get_local_basis(
+    space::AbstractFESpace{manifold_dim, 1},
+    element_id::Int,
+    xi::Points.AbstractPoints{manifold_dim},
+    nderivatives::Int,
+    component_id::Int,
+) where {manifold_dim}
+    _check_single_component_id(component_id)
+
+    return get_local_basis(space, element_id, xi, nderivatives)
+end
+
+"""
+    get_local_basis(
+        space::AbstractFESpace{manifold_dim, 1},
+        element_id::Int,
+        xi::Points.AbstractPoints{manifold_dim},
+        nderivatives::Int,
+    ) where {manifold_dim}
+
+Evaluates the local basis functions used to construct the single-component finite element
+space `space`. There is no default; every single-component space implements this method.
+See [`get_local_basis`](@ref) with a `component_id` for the arguments and the output format.
+"""
+function get_local_basis(
+    space::AbstractFESpace{manifold_dim, 1},
+    element_id::Int,
+    xi::Points.AbstractPoints{manifold_dim},
+    nderivatives::Int,
+) where {manifold_dim}
+    return throw(MethodError(get_local_basis, (space, element_id, xi, nderivatives)))
 end
 
 """
     evaluate(
-        space::AbstractFESpace{manifold_dim, num_components, num_patches},
+        space::AbstractFESpace{manifold_dim, num_components},
         element_id::Int,
-        xi::NTuple{manifold_dim,Vector{Float64}},
-        nderivatives::Int=0
-    ) where {manifold_dim, num_components, num_patches}
+        xi::Points.AbstractPoints{manifold_dim},
+        nderivatives::Int=0,
+    ) where {manifold_dim, num_components}
 
 Evaluate the basis functions of the finite element space `space` at the point `xi` on
 element `element_id` up to order `nderivatives`.
@@ -487,75 +672,90 @@ evaluate method actually returns the values/derivatives of `f∘Φᵢ`. Consider
 the evaluation of:
 - the `j`-th mixed derivative ...
 - of order `i-1` ...
-- for the `b`-th basis function ...
-- of the `k`-th component ...
+- of the `k`-th component of the `b`-th basis function, i.e. the basis function with
+    global index `get_basis_indices(space, element_id)[b]` ...
 - at the `a`-th evaluation point ...
 - for `f₀`.
 See [`get_derivative_idx`](@ref GeneralHelpers.get_derivative_idx) for more details on
 the order in which all the mixed derivatives of order `i-1` are stored.
 
+All components have the same columns, one per basis function supported on the element.
+The columns of the basis functions whose `k`-th component is zero on the element are zero;
+the other columns are given by [`get_local_basis_indices`](@ref).
+
+The evaluations are computed from the extraction coefficient blocks as
+`evaluations[i][j][co][:, J] = ∑ local_basis[i][j][ci] * get_extraction_coefficients(space,
+element_id, block_id)`, with `J = get_local_basis_indices(space, element_id, co)`, where the
+sum runs over the blocks in [`get_block_pattern`](@ref), giving the correspondence between
+`block_id` and `(ci, co)`.
+
 # Arguments
-- `space::AbstractFESpace{manifold_dim, num_components, num_patches}`: Finite element space.
+- `space::AbstractFESpace{manifold_dim, num_components}`: Finite element space.
 - `element_id::Int`: Index of the element.
 - `xi::Points.AbstractPoints{manifold_dim}`: Point on the element in canonical coordinates.
 - `nderivatives::Int=0`: Order of the derivatives. Default is 0 (i.e., function evaluation).
 
 # Returns
 - `evaluation::Vector{Vector{Vector{Matrix{Float64}}}}`: Values of the basis functions.
-- `basis_indices::TI`: Global indices of the basis functions. The type `TI` is an vector-
-    like object with integer type elements. See the documentation of `space` or
-    [`Indices`](@ref) for more details.
 """
 function evaluate(
-    space::AbstractFESpace{manifold_dim, num_components, num_patches},
+    space::AbstractFESpace{manifold_dim, num_components},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
     nderivatives::Int=0,
-) where {manifold_dim, num_components, num_patches}
-    basis_indices = get_basis_indices(space, element_id)
-    # Pre-allocation.
+) where {manifold_dim, num_components}
     num_points = Points.get_num_points(xi)
+    num_basis = get_num_basis(space, element_id)
     evaluations = Vector{Vector{Vector{Matrix{Float64}}}}(undef, nderivatives + 1)
     for j in 0:nderivatives
-        # number of derivatives of order j
         num_j_ders = GeneralHelpers.num_der_indices(manifold_dim, j)
         evaluations[j + 1] = Vector{Vector{Matrix{Float64}}}(undef, num_j_ders)
         for der_idx in 1:num_j_ders
             evaluations[j + 1][der_idx] = [
-                zeros(num_points, length(basis_indices)) for _ in 1:num_components
+                zeros(num_points, num_basis) for _ in 1:num_components
             ]
         end
     end
 
-    # Evaluate the basis functions.
-    for component_idx in 1:num_components
-        extraction_coefficients, J = get_extraction(space, element_id, component_idx)
-        component_basis = get_local_basis(
-            space, element_id, xi, nderivatives, component_idx
+    # Evaluate the basis functions, accumulating the contribution of each block into the
+    # columns of its output component.
+    for (block_id, (input_component_id, output_component_id)) in
+        enumerate(get_block_pattern(space))
+        local_basis = get_local_basis(
+            space, element_id, xi, nderivatives, input_component_id
         )
-
+        columns = get_local_basis_indices(space, element_id, output_component_id)
+        extraction_coefficients = get_extraction_coefficients(space, element_id, block_id)
+        # NOTE: Multiplying directly into a view with non-contiguous columns would not use
+        # BLAS routines, so we multiply into a buffer and add it to the right columns
+        # afterwards.
+        block_evaluation = Matrix{Float64}(undef, num_points, length(columns))
         for der_order in eachindex(evaluations)
             for der_idx in eachindex(evaluations[der_order])
+                # The `component_id` of the local basis is `1` because the component space
+                # is already evaluated at `input_component_id` above.
                 LinearAlgebra.mul!(
-                    view(evaluations[der_order][der_idx][component_idx], :, J),
-                    component_basis[der_order][der_idx][1],
+                    block_evaluation,
+                    local_basis[der_order][der_idx][1],
                     extraction_coefficients,
                 )
+                view(evaluations[der_order][der_idx][output_component_id], :, columns) .+=
+                    block_evaluation
             end
         end
     end
 
-    return evaluations, basis_indices
+    return evaluations
 end
 
 """
     evaluate(
-        space::AbstractFESpace{manifold_dim, num_components, num_patches},
+        space::AbstractFESpace{manifold_dim, num_components},
         element_id::Int,
-        xi::NTuple{manifold_dim,Vector{Float64}},
+        xi::Points.AbstractPoints{manifold_dim},
         nderivatives::Int,
         coefficients::Vector{Float64}
-    ) where {manifold_dim, num_components, num_patches}
+    ) where {manifold_dim, num_components}
 
 Evaluate the basis functions with coefficients of the finite element space `space` at the
 point `xi` on element `element_id` up to order `nderivatives`. See [`evaluate`](@ref) for
@@ -563,38 +763,34 @@ more details.
 
 
 # Arguments
-- `space::AbstractFESpace{manifold_dim, num_components, num_patches}`: Finite element space.
+- `space::AbstractFESpace{manifold_dim, num_components}`: Finite element space.
 - `element_id::Int`: Index of the element.
 - `xi::Points.AbstractPoints{manifold_dim}`: Point on the element in canonical coordinates.
-- `nderivatives::Int=0`: Order of the derivatives. Default is 0 (i.e., function evaluation).
-- `coefficients::Vector{Float64}`: Coefficients.
+- `nderivatives::Int`: Order of the derivatives.
+- `coefficients::Vector{Float64}`: Global coefficients of the basis functions.
 
 # Returns
-- `evaluation::Vector{Vector{Vector{Vector{Float64}}}}`: Values at the points.
+- `evaluation::Vector{Vector{Vector{Vector{Float64}}}}`: Values at the points, with the same
+    nesting as [`evaluate`](@ref).
 """
 function evaluate(
-    space::AbstractFESpace{manifold_dim, num_components, num_patches},
+    space::AbstractFESpace{manifold_dim, num_components},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
     nderivatives::Int,
-    coefficients::Vector{Float64},
-) where {manifold_dim, num_components, num_patches}
-    basis_indices = get_basis_indices(space, element_id)
-
-    basis_evaluations, _ = evaluate(space, element_id, xi, nderivatives)
-
+    coefficients::AbstractVector{Float64},
+) where {manifold_dim, num_components}
+    basis_evaluations = evaluate(space, element_id, xi, nderivatives)
+    element_coefficients = coefficients[get_basis_indices(space, element_id)]
     evaluations = Vector{Vector{Vector{Vector{Float64}}}}(undef, nderivatives + 1)
     for j in 0:nderivatives
-        # number of derivatives of order j
         num_j_ders = GeneralHelpers.num_der_indices(manifold_dim, j)
         evaluations[j + 1] = Vector{Vector{Vector{Float64}}}(undef, num_j_ders)
         for der_idx in 1:num_j_ders
-            evaluations[j + 1][der_idx] = Vector{Vector{Float64}}(undef, num_components)
-            for component_idx in 1:num_components
-                evaluations[j + 1][der_idx][component_idx] =
-                    basis_evaluations[j + 1][der_idx][component_idx] *
-                    coefficients[basis_indices]
-            end
+            evaluations[j + 1][der_idx] = [
+                basis_evaluations[j + 1][der_idx][component_id] * element_coefficients for
+                component_id in 1:num_components
+            ]
         end
     end
 
@@ -615,20 +811,13 @@ degrees of freedom to the local degrees of freedom.
 - `SparseMatrixCSC{Float64}`: The global extraction matrix that maps global dofs to local dofs
 """
 function assemble_global_extraction_matrix(space::AbstractFESpace)
-    return throw(
-        ArgumentError(
-            "'assemble_global_extraction_matrix' not implemented for $(typeof(space))"
-        ),
-    )
+    return throw(MethodError(assemble_global_extraction_matrix, (space,)))
 end
 
 """
     _evaluate_all_at_point(
-        fem_space::AbstractFESpace{1, num_components},
-        element_id::Int,
-        xi::Float64,
-        nderivatives::Int,
-    ) where {num_components}
+        fem_space::AbstractFESpace{1}, element_id::Int, xi::Float64, nderivatives::Int
+    )
 
 Evaluates all derivatives up to order `nderivatives` for all basis functions of `fem_space`
 at a given point `xi` in the element `element_id`.
@@ -643,14 +832,12 @@ at a given point `xi` in the element `element_id`.
 - `::SparseMatrixCSC{Float64}`: Global basis functions, size = n_dofs x nderivatives+1
 """
 function _evaluate_all_at_point(
-    fem_space::AbstractFESpace{1, num_components, num_patches},
-    element_id::Int,
-    xi::Float64,
-    nderivatives::Int,
-) where {num_components, num_patches}
-    basis_eval, basis_indices = evaluate(
+    fem_space::AbstractFESpace{1}, element_id::Int, xi::Float64, nderivatives::Int
+)
+    basis_eval = evaluate(
         fem_space, element_id, Points.TensorProductPoints(([xi],)), nderivatives
     )
+    basis_indices = get_basis_indices(fem_space, element_id)
     nloc = length(basis_indices)
     ndofs = get_num_basis(fem_space)
     I = zeros(Int, nloc * (nderivatives + 1))
@@ -729,12 +916,33 @@ function _compute_parametric_geometry_coeffs(
         curr_points_ids = ((element_id - 1) * num_xi + 1):(element_id * num_xi)
         points[curr_points_ids, :] = element_xi
         eval = evaluate(fem_space, element_id, xi_canonical)
-        A[curr_points_ids, eval[2]] .= eval[1][1][1]
+        A[curr_points_ids, get_basis_indices(fem_space, element_id)] .= eval[1][1][1]
     end
 
     coeffs = A \ points
 
     return coeffs
+end
+
+"""
+    get_basis_integrals(space::AbstractFESpace)
+
+Get the integrals of the basis functions of `space` over the entire domain.
+
+# Arguments
+- `space::AbstractFESpace`: A finite element space.
+
+# Returns
+- `::Vector{Float64}`: The integrals of the basis functions.
+"""
+function get_basis_integrals(space::AbstractFESpace)
+    basis_integrals = zeros(Float64, get_num_basis(space))
+    for el_id in 1:get_num_elements(space)
+        global_basis_indices = get_basis_indices(space, el_id)
+        basis_integrals[global_basis_indices] += get_basis_integrals(space, el_id)
+    end
+
+    return basis_integrals
 end
 
 include("ExtractionOperator.jl")
@@ -747,7 +955,4 @@ include("TensorProductSpaces/TensorProductSpaces.jl")
 
 include("UnstructuredSpaces/GTBSplines.jl")
 include("UnstructuredSpaces/PolarSplines.jl")
-
-include("TwoScaleRelations/AbstractTwoScaleRelations.jl")
-
-include("Hierarchical/Hierarchical.jl")
+include("UnstructuredSpaces/C0Spaces.jl")

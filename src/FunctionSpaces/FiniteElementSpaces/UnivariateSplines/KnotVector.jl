@@ -1,25 +1,23 @@
+# issue(blocking): missing `NT` in the docstring
 """
     KnotVector
 
 1-dimensional knot vector.
 
 # Fields
-- `geometry::G`: A 1D geometry.
+- `geometry::Geometry.CartesianGeometry{1, Topology.Line, NT}`: A 1D Cartesian geometry.
 - `polynomial_degree::Int`: Polynomial degree.
-- `multiplicity::TM`: Number of repetitions of each knot.
+- `multiplicity::Vector{Int}`: Number of repetitions of each knot.
 """
-struct KnotVector{G, TM}
-    geometry::G
+struct KnotVector{NT}
+    geometry::Geometry.CartesianGeometry{1, Topology.Line, NT}
     polynomial_degree::Int
-    multiplicity::TM
+    multiplicity::Vector{Int}
+    cumsum_multiplicity::Vector{Int}
 
     function KnotVector(
         geometry::G, polynomial_degree::Int, multiplicity::TM
-    ) where {
-        image_dim,
-        G <: Geometry.CartesianGeometry{1, image_dim, 1},
-        TM <: AbstractVector{Int},
-    }
+    ) where {G <: Geometry.CartesianGeometry{1}, TM <: AbstractVector{Int}}
         num_elements = Geometry.get_num_elements(geometry)
         if num_elements + 1 != length(multiplicity)
             throw(
@@ -53,19 +51,21 @@ struct KnotVector{G, TM}
             )
         end
 
-        return new{G, TM}(geometry, polynomial_degree, multiplicity)
+        return new{eltype(geometry)}(
+            geometry, polynomial_degree, multiplicity, cumsum(multiplicity)
+        )
     end
 end
 
 function KnotVector(
     geometry::G, polynomial_degree::Int, multiplicity::Int
-) where {G <: Geometry.AbstractGeometry{1}}
+) where {G <: Geometry.CartesianGeometry{1}}
     return KnotVector(geometry, polynomial_degree, [multiplicity])
 end
 
 get_geometry(knot_vector::KnotVector) = knot_vector.geometry
 
-get_knot_vector_types(::KnotVector{G, TM}) where {G, TM} = G, TM
+get_cumsum_multiplicity(knot_vector::KnotVector) = knot_vector.cumsum_multiplicity
 
 get_num_elements(knot_vector::KnotVector) =
     Geometry.get_num_elements(get_geometry(knot_vector))
@@ -93,7 +93,7 @@ degree `p` and continuity `regularity[i]` on `breakpoints[i]`.
 - `::KnotVector`: Knot vector.
 """
 function create_knot_vector(
-    geometry::Geometry.AbstractGeometry{1},
+    geometry::Geometry.CartesianGeometry{1},
     p::Int,
     breakpoint_condition::AbstractVector{Int},
     condition_type::String,
@@ -179,7 +179,12 @@ index of the vector where every `breakpoint[i]` appears `knot_vector.multiplicit
 - `::Int`: Index of breakpoint corresponding to `knot_index`.
 """
 function convert_knot_to_breakpoint_idx(knot_vector::KnotVector, knot_index::Int)
-    return findfirst(idx -> idx >= knot_index, cumsum(knot_vector.multiplicity))
+    cumsum_multiplicity = get_cumsum_multiplicity(knot_vector)
+    if knot_index < 1 || knot_index > last(cumsum_multiplicity)
+        throw(BoundsError(knot_vector, knot_index))
+    end
+
+    return searchsortedfirst(get_cumsum_multiplicity(knot_vector), knot_index)
 end
 
 """
@@ -195,7 +200,7 @@ Get the index of the first knot corresponding to a given breakpoint.
 - `::Int`: Index of the first knot for the given breakpoint.
 """
 function get_first_knot_index(knot_vector::KnotVector, breakpoint_index::Int)
-    return cumsum(knot_vector.multiplicity)[breakpoint_index] -
+    return get_cumsum_multiplicity(knot_vector)[breakpoint_index] -
            knot_vector.multiplicity[breakpoint_index] + 1
 end
 
@@ -212,7 +217,7 @@ Get the index of the last knot corresponding to a given breakpoint.
 - `::Int`: Index of the last knot for the given breakpoint.
 """
 function get_last_knot_index(knot_vector::KnotVector, breakpoint_index::Int)
-    return cumsum(knot_vector.multiplicity)[breakpoint_index]
+    return get_cumsum_multiplicity(knot_vector)[breakpoint_index]
 end
 
 """
@@ -267,7 +272,7 @@ Returns the local knot vector necessary to characterize the B-spline identified 
 """
 function get_local_knot_vector(knot_vector::KnotVector, basis_id::Int)
     deg = get_polynomial_degree(knot_vector)
-    knot_cum_sum = cumsum(get_multiplicity(knot_vector))
+    knot_cum_sum = get_cumsum_multiplicity(knot_vector)
     first_breakpoint_idx = convert_knot_to_breakpoint_idx(knot_vector, basis_id)
     last_breakpoint_idx = convert_knot_to_breakpoint_idx(knot_vector, basis_id + deg + 1)
     first_knot_mult = knot_cum_sum[first_breakpoint_idx] - basis_id + 1

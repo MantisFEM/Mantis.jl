@@ -1,5 +1,6 @@
+# issue(blocking): docstring out of date
 """
-    BSplineSpace{F, G, GP, TM, TE, TI, TJ, D} <: AbstractFESpace{1, 1, 1}
+    BSplineSpace{F, G, GP, TM, TE, TI, D} <: AbstractFESpace{1, 1}
 
 Univariate (general) B-Spline function space defined on a `knot_vector::KnotVector`, with
 given `polynomial_degree` and `regularity` per breakpoint.
@@ -20,11 +21,11 @@ to be polynomials; they are just named `polynomials` for convention.
     boundary, 2 interior, 3 right boundary), and the inner Vector will contain the global
     basis indices.
 """
-struct BSplineSpace{F, G, GP, TM, TE, TI, TJ, D} <: AbstractFESpace{1, 1, 1}
+struct BSplineSpace{F, G, NT, TE, TI, D} <: AbstractFESpace{1, 1}
     geometry::G
-    knot_vector::KnotVector{GP, TM}
+    knot_vector::KnotVector{NT}
     polynomials::F
-    extraction_op::ExtractionOperator{1, TE, TI, TJ}
+    extraction_op::ExtractionOperator{1, 1, 1, TE, TI}
     dof_partition::D
 
     function BSplineSpace(
@@ -37,8 +38,8 @@ struct BSplineSpace{F, G, GP, TM, TE, TI, TJ, D} <: AbstractFESpace{1, 1, 1}
     ) where {
         image_dim,
         F <: AbstractCanonicalSpace,
-        G <: Geometry.AbstractGeometry{1, image_dim, 1},
-        GP <: Geometry.CartesianGeometry{1, image_dim, 1},
+        G <: Geometry.AbstractGeometry{1, image_dim},
+        GP <: Geometry.CartesianGeometry{1},
     }
         polynomial_degree = get_polynomial_degree(polynomials)
         if polynomial_degree < 0
@@ -136,8 +137,8 @@ struct BSplineSpace{F, G, GP, TM, TE, TI, TJ, D} <: AbstractFESpace{1, 1, 1}
         return new{
             F,
             G,
-            get_knot_vector_types(knot_vector)...,
-            get_EIJ_types(extraction_op)...,
+            eltype(parametric_geometry),
+            get_EI_types(extraction_op)...,
             typeof(dof_partition),
         }(
             geometry, knot_vector, polynomials, extraction_op, dof_partition
@@ -149,14 +150,14 @@ end
 # General constructor, given only 1 CartesianGeometry, which is used as both parametric and
 # physical geometry.
 function BSplineSpace(
-    geometry::Geometry.CartesianGeometry{1, image_dim, 1},
+    geometry::Geometry.CartesianGeometry{1},
     polynomials::AbstractCanonicalSpace,
     regularity::Vector{Int},
-) where {image_dim}
+)
     return BSplineSpace(geometry, geometry, polynomials, regularity)
 end
 function BSplineSpace(
-    geometry::Geometry.CartesianGeometry{1, image_dim, 1},
+    geometry::Geometry.CartesianGeometry{1},
     mapping::Geometry.AbstractMapping{1, image_dim},
     polynomials::AbstractCanonicalSpace,
     regularity::Vector{Int},
@@ -166,26 +167,22 @@ function BSplineSpace(
 end
 # Given polynomial degree and regularity vector, assume the polynomial is Bernstein.
 function BSplineSpace(
-    geometry::Geometry.CartesianGeometry{1, image_dim, 1},
-    polynomial_degree::Int,
-    regularity::Vector{Int},
-) where {image_dim}
+    geometry::Geometry.CartesianGeometry{1}, polynomial_degree::Int, regularity::Vector{Int}
+)
     return BSplineSpace(geometry, geometry, Bernstein(polynomial_degree), regularity)
 end
 # Given polynomial degree and regularity value, assume the polynomial is Bernstein and the
 # regularity is the same everywhere except at the endpoints (open knot vector).
 function BSplineSpace(
-    geometry::Geometry.CartesianGeometry{1, image_dim, 1},
-    polynomial_degree::Int,
-    regularity::Int,
-) where {image_dim}
+    geometry::Geometry.CartesianGeometry{1}, polynomial_degree::Int, regularity::Int
+)
     breakpoints = Geometry.get_breakpoints_per_dim(geometry)
     num_breakpoints = length(breakpoints)
     regularity = [-1; repeat([regularity], num_breakpoints - 2); -1]
     return BSplineSpace(geometry, geometry, Bernstein(polynomial_degree), regularity)
 end
 function BSplineSpace(
-    geometry::Geometry.CartesianGeometry{1, image_dim, 1},
+    geometry::Geometry.CartesianGeometry{1},
     mapping::Geometry.AbstractMapping{1, image_dim},
     polynomial_degree::Int,
     regularity::Int,
@@ -201,10 +198,10 @@ end
 
 # Given a polynomial and regularity vector, assume the polynomial is Bernstein.
 function BSplineSpace(
-    geometry::Geometry.CartesianGeometry{1, image_dim, 1},
+    geometry::Geometry.CartesianGeometry{1},
     polynomials::AbstractCanonicalSpace,
     regularity::Int,
-) where {image_dim}
+)
     # Open knot vector (-1 regularity at the endpoints), given internal regularity.
     breakpoints = Geometry.get_breakpoints_per_dim(geometry)
     num_breakpoints = length(breakpoints)
@@ -247,11 +244,7 @@ function get_polynomials(space::BSplineSpace)
 end
 
 function get_local_basis(
-    space::BSplineSpace,
-    element_id::Int,
-    xi::Points.AbstractPoints{1, T},
-    nderivatives::Int,
-    component_id::Int=1,
+    space::BSplineSpace, element_id::Int, xi::Points.AbstractPoints{1, T}, nderivatives::Int
 ) where {T}
     # The output of this function must correspond to the general evaluate function, so the
     # output must be a Vector{Vector{Vector{Matrix{T}}}}. The output of the
@@ -341,31 +334,45 @@ function get_breakpoints(space::BSplineSpace)
 end
 
 function assemble_global_extraction_matrix(space::BSplineSpace)
-    # Number of global basis functions
-    num_global_basis = get_num_basis(space)
-    # Number of elements
-    nel = get_num_elements(space)
-    # Number of local basis functions
-    num_local_basis = (get_polynomial_degree(get_polynomials(space)) + 1) .* ones(Int, nel)
-    num_local_basis_offset = cumsum([0; num_local_basis])
-    # Initialize the global extraction matrix
-    global_extraction_matrix = zeros(Float64, num_local_basis_offset[end], num_global_basis)
+    num_basis = get_num_basis(space)
+    num_elements = get_num_elements(space)
+    p = get_polynomial_degree(space)
+    pp = p + 1
 
-    # Loop over all elements
-    for el_id in 1:nel
-        # get extraction on this element
-        extraction_coefficients = get_extraction_coefficients(space, el_id)
-        global_basis_indices = get_basis_indices(space, el_id)
-        # get local basis indices
-        local_basis_indices =
-            (num_local_basis_offset[el_id] + 1):num_local_basis_offset[el_id + 1]
-
-        # Assemble the global extraction matrix
-        global_extraction_matrix[local_basis_indices, global_basis_indices] =
-            extraction_coefficients
+    # Matrix size (m, n)
+    m = pp * num_elements
+    n = num_basis
+    # Pre-allocate sparse array storage
+    nnz = m * pp
+    I = Vector{Int}(undef, nnz)
+    J = Vector{Int}(undef, nnz)
+    V = Vector{Float64}(undef, nnz)
+    k = 0
+    @inbounds for element in 1:num_elements
+        C = get_extraction_coefficients(space, element)
+        bi = get_basis_indices(space, element)
+        base_row = pp * (element - 1)
+        for li in 1:pp # Loop over the local basis indices on `element`
+            row = base_row + li
+            for gi in 1:pp # Loop over the global basis indices on `element`
+                col = bi[gi]
+                val = C[li, gi]
+                if !iszero(val)
+                    k += 1
+                    I[k] = row
+                    J[k] = col
+                    V[k] = val
+                end
+            end
+        end
     end
 
-    return SparseArrays.sparse(global_extraction_matrix)
+    # Remove unused nnz
+    I = I[1:k]
+    J = J[1:k]
+    V = V[1:k]
+
+    return SparseArrays.sparse(I, J, V, m, n)
 end
 
 """
@@ -405,4 +412,12 @@ function get_derivative_space(space::BSplineSpace)
         n_left,
         n_right,
     )
+end
+
+function get_basis_integrals(space::BSplineSpace, element_id::Int)
+    local_basis_integrals = get_basis_integrals(get_polynomials(space))
+    ex_coefficients = get_extraction_coefficients(space, element_id)
+    el_size = get_element_measure(space, element_id)
+
+    return ex_coefficients' * (local_basis_integrals .* el_size)
 end

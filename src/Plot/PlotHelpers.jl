@@ -120,6 +120,8 @@ end
 
 # Only usable if Makie is also loaded.
 function plot_solution end
+# suggestion: add a docstring for `plot_topology` (it is used in the docs).
+function plot_topology end
 function plot_basis end
 
 # Pad for 1D.

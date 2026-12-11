@@ -257,7 +257,7 @@ D_{k,j} = \\frac{\\mathrm{d}B_{j}(x_{k})}{\\mathrm{d}x}
 
 # Keyword arguments
 - `algorithm::Int`: Flag to specify the algorithm to use
-    1: <default> Stable algorithm using Eq. (7) in [1].
+    1: (default) Stable algorithm using Eq. (7) in [1].
     2: Direct computation using Eq. (4) in [1].
 
 # Returns

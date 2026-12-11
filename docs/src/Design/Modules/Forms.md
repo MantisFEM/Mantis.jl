@@ -177,6 +177,11 @@ In ``\mathbb{R}^3``, the exterior derivative embodies the well-known gradient (w
 ExteriorDerivative
 d
 ```
+Each component of the exterior derivative of a form with multiple components is a signed sum of first derivatives of its components. These terms are given by `_d_terms`, and the exterior derivative of a `FormSpace` with multiple components is evaluated by a single generic method.
+```@docs
+_d_terms
+_first_derivative_idx
+```
 
 ### [Wedge](@id FormsWedge)
 The wedge-operator is a generalisation of products. 
@@ -187,12 +192,37 @@ Wedge
 ∧
 ```
 
+:::: details Internals: Wedge evaluation
+
+Each component of the wedge is a signed sum of products of one component of each form. These
+terms are given by `_wedge_terms`, and the wedge is evaluated by a single generic method.
+```@docs
+_wedge_terms
+_evaluate_wedge
+```
+
+::::
+
 ### [Hodge](@id FormsHodge)
 The Hodge-star operator is a metric-dependent operator, which maps `k`-forms to `manifold_dim-k` forms.
 ```@docs
 Hodge
 ★
 ```
+
+:::: details Internals: Hodge evaluation
+
+Each component of the Hodge-star of a form with multiple components is a weighted sum of all
+its components, with weights given by a row of the (inverse) metric tensor. The rows, signs,
+and metric terms are given by `_hodge_rows`, `_hodge_signs`, and `_hodge_metric_terms`, and
+the Hodge-star is evaluated by a single generic method.
+```@docs
+_hodge_rows
+_hodge_signs
+_hodge_metric_terms
+```
+
+::::
 
 ### [Codifferential](@id FormsCodifferential)
 The codifferential, often denoted ``d^{\star}`` or ``\delta``, is a differential operator mapping ``k``-forms to ``k-1``-forms. 
@@ -209,6 +239,33 @@ These operations are implemented as `UnaryFormTransformation` or `BinaryFormTran
 UnaryFormTransformation
 BinaryFormTransformation
 ```
+
+:::: details Internals: Combining components
+
+Every component of a form is evaluated on all the basis functions supported on the element,
+so all components share the same basis indices (per expression). The evaluation of a basis
+function whose component is zero on the element is simply zero.
+For example, if the components of a ``1``-form in 3D have the (non-zero) basis indices `[1,
+2]`, `[2, 3, 4]`, and `[5, 6]`, then every component is evaluated on the indices `[1, 2, 3,
+4, 5, 6]`. Operators that combine several components into one (such as the exterior
+derivative, the Hodge-star, the wedge, or the sum of two forms) can therefore simply add the
+(weighted) evaluations of the combined components.
+The term generators (`_d_terms`, `_wedge_terms`, `_hodge_signs`) take the element type `T`
+of the evaluation points, so that their weights match the evaluations. Per-point weights
+(e.g. cofactors of the jacobian or metric terms) are first collected for all component pairs
+in a single pass over the points (`_point_weights`), and then added column by column
+(`_add_weighted!`), so that the inner loop over the points reads contiguous memory.
+The following internal functions implement this.
+```@docs
+_allocate_component_matrix
+_add_weighted!
+_point_weights
+_add_outer_product!
+_wedge_indices
+_combine_codifferential_terms
+```
+
+::::
 
 ## [Operators returning a vector](@id FormsOperationsToVectors)
 Next to operators that map forms to forms, there are operators that map forms to vectors.
@@ -326,7 +383,6 @@ create_polar_spline_de_rham_complex
 In `Mantis`, boundary conditions are set during assembly (see the [assembly page](@ref DocAssemblyModule) for the details), but the following functions can help in specifying boundary conditions.
 ```@docs
 set_dirichlet_boundary_conditions
-trace_basis_idxs
 ```
 
 ### [Other Helper Functions](@id FormsOtherHelpers)

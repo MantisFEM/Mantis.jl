@@ -1,7 +1,7 @@
 """
     TensorProductSpace{
-        manifold_dim, num_patches, num_spaces, TP, G, GP, D
-    } <: AbstractFESpace{manifold_dim, 1, num_patches}
+        manifold_dim, num_spaces, TP, G, GP, D
+    } <: AbstractFESpace{manifold_dim, 1}
 
 A structure representing  the tensor product of `num_spaces` factor spaces. The resulting
 tensor product has a `manifold_dim` equal to the sum of the factor spaces' manifold
@@ -18,8 +18,8 @@ space as the number of basis functions; the ids then refer to basis ids. See
     defined with respect to this.
 - `dof_partition::D`: See [`get_dof_partition`](@ref).
 """
-struct TensorProductSpace{manifold_dim, num_patches, num_spaces, TP, G, GP, D} <:
-       AbstractFESpace{manifold_dim, 1, num_patches}
+struct TensorProductSpace{manifold_dim, num_spaces, TP, G, GP, D} <:
+       AbstractFESpace{manifold_dim, 1}
     tensor_product::TP
     geometry::G
     parametric_geometry::GP
@@ -27,16 +27,10 @@ struct TensorProductSpace{manifold_dim, num_patches, num_spaces, TP, G, GP, D} <
 
     function TensorProductSpace(
         spaces::T,
-        geometry::Geometry.AbstractGeometry{manifold_dim_G, image_dim, num_patches_G},
-        parametric_geometry::Geometry.AbstractGeometry{
-            manifold_dim_G, manifold_dim_G, num_patches_G
-        },
+        geometry::Geometry.AbstractGeometry{manifold_dim_G, image_dim},
+        parametric_geometry::Geometry.AbstractGeometry{manifold_dim_G, manifold_dim_G},
     ) where {
-        manifold_dim_G,
-        image_dim,
-        num_patches_G,
-        num_spaces,
-        T <: NTuple{num_spaces, AbstractFESpace},
+        manifold_dim_G, image_dim, num_spaces, T <: NTuple{num_spaces, AbstractFESpace}
     }
         if !(all(s -> get_num_components(s) == 1, spaces))
             throw(
@@ -70,7 +64,7 @@ struct TensorProductSpace{manifold_dim, num_patches, num_spaces, TP, G, GP, D} <
             )
         end
 
-        if num_patches != num_patches_G
+        if num_patches != Geometry.get_num_patches(geometry)
             throw(
                 ArgumentError(
                     LazyString(
@@ -79,7 +73,7 @@ struct TensorProductSpace{manifold_dim, num_patches, num_spaces, TP, G, GP, D} <
                         "`geometry`, but got ",
                         num_patches,
                         "and ",
-                        num_patches_G,
+                        Geometry.get_num_patches(geometry),
                         ", resprectively.",
                     ),
                 ),
@@ -121,7 +115,6 @@ struct TensorProductSpace{manifold_dim, num_patches, num_spaces, TP, G, GP, D} <
 
         return new{
             manifold_dim,
-            num_patches,
             num_spaces,
             typeof(tensor_product),
             typeof(geometry),
@@ -208,8 +201,8 @@ function get_num_basis(space::TensorProductSpace)
     #=
     The `TensorProducts` module already implements a `get_num_objects` by checking the size
     of the `CartesianIndices` iterator.
-    However, `TensorProducts` needs to call `get_num_objects` on the factor geometries, which
-    is why there is also a `TensorProducts.get_num_objects(space::AbstractFESpace)`.
+    However, `TensorProducts` needs to call `get_num_objects` on the factor geometries,
+    which is why there is also a `TensorProducts.get_num_objects(space::AbstractFESpace)`.
     =#
     return TensorProducts.get_num_objects(get_tensor_product(space))
 end
@@ -234,14 +227,14 @@ end
 
 """
     get_num_spaces(
-        ::TensorProductSpace{manifold_dim, num_patches, num_spaces}
-    ) where {manifold_dim, num_patches, num_spaces}
+        ::TensorProductSpace{manifold_dim, num_spaces}
+    ) where {manifold_dim, num_spaces}
 
 Returns the number of factor spaces in a given `TensorProductSpace`.
 """
 function get_num_spaces(
-    ::TensorProductSpace{manifold_dim, num_patches, num_spaces}
-) where {manifold_dim, num_patches, num_spaces}
+    ::TensorProductSpace{manifold_dim, num_spaces}
+) where {manifold_dim, num_spaces}
     return num_spaces
 end
 
@@ -276,6 +269,8 @@ end
 function TensorProducts.get_factor_ids(space::TensorProductSpace, basis_id::Int)
     return get_factor_basis_ids(space, basis_id)
 end
+
+TensorProducts.get_lin_ids(space::TensorProductSpace) = get_lin_num_basis(space)
 
 """
     get_factor_basis_ids(space::TensorProductSpace, basis_id::Int)
@@ -350,14 +345,14 @@ end
 """
     get_factor_extractions(space::TensorProductSpace, element_id::Int)
 
-Returns a tuple corresponding to the factor-wise extraction at `element_id`.
+Returns a tuple corresponding to the factor-wise extraction coefficients at `element_id`.
 
-See also [`get_extraction`](@ref).
+See also [`get_extraction_coefficients`](@ref).
 """
 function get_factor_extractions(space::TensorProductSpace, element_id::Int)
     factor_element_ids, _ = get_factor_element_ids(space, element_id)
 
-    return map(get_extraction, get_factor_spaces(space), factor_element_ids)
+    return map(get_extraction_coefficients, get_factor_spaces(space), factor_element_ids)
 end
 
 """
@@ -429,10 +424,7 @@ function get_factor_evaluations(
     factor_xi = get_factor_evaluation_points(space, xi)
     num_spaces = get_num_spaces(space)
     tup_ders = ntuple(i -> nderivatives, num_spaces)
-    factor_eval_and_inds = map(
-        evaluate, factor_spaces, factor_element_id, factor_xi, tup_ders
-    )
-    factor_eval = map(getindex, factor_eval_and_inds, ntuple(i -> 1, num_spaces))
+    factor_eval = map(evaluate, factor_spaces, factor_element_id, factor_xi, tup_ders)
 
     return factor_eval
 end
@@ -509,61 +501,58 @@ function get_max_local_dim(space::TensorProductSpace)
     return prod(get_max_local_dim, get_factor_spaces(space))
 end
 
-function _check_component_id(component_id::Int)
-    if !isone(component_id)
-        return throw(
-            ArgumentError(
-                LazyString(
-                    "A `TensorProductSpace` is only allowed 1 component. Asked for component ",
-                    component_id,
-                ),
-            ),
-        )
-    end
+"""
+    get_extraction_coefficients(space::TensorProductSpace, element_id::Int)
 
-    return nothing
-end
-
-function get_extraction_coefficients(
-    space::TensorProductSpace{manifold_dim, num_patches, num_spaces},
-    element_id::Int,
-    component_id::Int=1,
-) where {manifold_dim, num_patches, num_spaces}
-    _check_component_id(component_id)
-    # The permutations of the factor spaces should be combined if we allow for more
-    # than one component.
-    extraction_per_space = get_factor_extractions(space, element_id)
-    if num_spaces == 1
-        extraction_coeffs = extraction_per_space[1][1]
-    elseif all([
-        typeof(eps[1]) <: LinearAlgebra.UniformScaling for eps in extraction_per_space
-    ])
-        extraction_coeffs = LinearAlgebra.I
-    else
-        extraction_coeffs = kron(
-            (extraction_per_space[space_id][1] for space_id in num_spaces:-1:1)...
-        )
-    end
-
-    return extraction_coeffs
-end
-
-function get_extraction(space::TensorProductSpace, element_id::Int, component_id::Int=1)
-    _check_component_id(component_id)
-    # We cannot call size on the extraction coefficients intead of get_basis_permutation
-    # because some extraction coefficients are LinearAlgebra.UniformScaling (the identity),
-    # for which size is not defined.
-    return (
-        # `TensorProductSpace` is only allowed 1 component.
-        get_extraction_coefficients(space, element_id, 1),
-        get_basis_permutation(space, element_id, 1),
+Returns the extraction coefficients of `space` on element `element_id`. These are the
+Kronecker product of the factor-wise extraction coefficients, with the last factor varying
+slowest.
+"""
+function get_extraction_coefficients(space::TensorProductSpace, element_id::Int)
+    return _kron_factor_extractions(
+        get_factor_extractions(space, element_id), get_factor_num_basis(space, element_id)
     )
 end
 
-function get_basis_permutation(
-    space::TensorProductSpace, element_id::Int, component_id::Int=1
+function _kron_factor_extractions(
+    ::NTuple{num_spaces, LinearAlgebra.UniformScaling}, ::Tuple
+) where {num_spaces}
+    return LinearAlgebra.I
+end
+
+function _kron_factor_extractions(factor_extractions::Tuple, factor_num_basis::Tuple)
+    factor_matrices = map(_as_extraction_matrix, factor_extractions, factor_num_basis)
+
+    return _kron(reverse(factor_matrices))
+end
+
+_as_extraction_matrix(extraction::AbstractMatrix, _) = extraction
+
+function _as_extraction_matrix(extraction::LinearAlgebra.UniformScaling, num_basis::Int)
+    return Matrix(extraction, num_basis, num_basis)
+end
+
+# `kron` has no single-argument method.
+_kron(matrices::Tuple{Any}) = only(matrices)
+_kron(matrices::Tuple) = kron(matrices...)
+
+function get_extraction_blocks(space::TensorProductSpace, element_id::Int)
+    return (get_extraction_coefficients(space, element_id),)
+end
+
+get_block_pattern(::TensorProductSpace) = ((1, 1),)
+get_num_input_components(::TensorProductSpace) = 1
+
+function get_basis_indices(space::TensorProductSpace, element_id::Int, component_id::Int)
+    _check_single_component_id(component_id)
+
+    return get_basis_indices(space, element_id)
+end
+
+function get_local_basis_indices(
+    space::TensorProductSpace, element_id::Int, component_id::Int
 )
-    _check_component_id(component_id)
+    _check_single_component_id(component_id)
 
     return 1:get_num_basis(space, element_id)
 end
@@ -572,10 +561,8 @@ function get_local_basis(
     space::TensorProductSpace{manifold_dim},
     element_id::Int,
     xi::Points.TensorProductPoints{manifold_dim},
-    nderivatives::Int=0,
-    component_id::Int=1,
+    nderivatives::Int,
 ) where {manifold_dim}
-    _check_component_id(component_id)
     factor_local_basis = get_factor_local_basis(space, element_id, xi, nderivatives)
     num_spaces = get_num_spaces(space)
     factor_sizes = ntuple(space -> size(factor_local_basis[space][1][1][1]), num_spaces)
@@ -713,7 +700,7 @@ function evaluate(
         end
     end
 
-    return eval, basis_indices
+    return eval
 end
 
 function evaluate(
@@ -722,8 +709,7 @@ function evaluate(
     xi::Points.AbstractPoints{manifold_dim},
     nderivatives::Int=0,
 ) where {manifold_dim}
-    basis_indices = get_basis_indices(space, element_id)
-    num_basis = length(basis_indices)
+    num_basis = get_num_basis(space, element_id)
     factor_eval = get_factor_evaluations(space, element_id, xi, nderivatives)
     num_points = Points.get_num_points(xi)
     eval = Vector{Vector{Vector{Matrix{Float64}}}}(undef, nderivatives + 1)
@@ -759,7 +745,7 @@ function evaluate(
         end
     end
 
-    return eval, basis_indices
+    return eval
 end
 
 function _update_key_info!(space_der_order, space_der_id, key, factor_manifold_indices)
@@ -778,6 +764,12 @@ function _get_key_info(key, factor_manifold_indices, space)
     space_der_id = get_derivative_idx(factor_key)
 
     return space_der_order, space_der_id
+end
+
+function assemble_global_extraction_matrix(space::TensorProductSpace)
+    extraction_factors = map(assemble_global_extraction_matrix, get_factor_spaces(space))
+
+    return kron(Iterators.reverse(extraction_factors)...)
 end
 
 # Methods for tensor product B-spline spaces

@@ -17,7 +17,10 @@ Build the extraction operator and dof partitioning for the polar spline space.
 - `two_poles::Bool`: Whether the polar spline space has two poles.
 
 # Returns
-- `::Tuple{ExtractionOperator, Vector{Vector{Vector{Int}}}}`: The extraction operator and dof partitioning.
+- `::Tuple{ExtractionOperator, Vector{Vector{Vector{Int}}}}`: The extraction operator and
+    dof partitioning. The extraction operator has the block pattern `((1, 1), ...,
+    (num_components, num_components))`, i.e. the `i`-th tensor-product space only
+    contributes to the `i`-th component.
 """
 function _build_polar_extraction_and_dof_partition(
     tp_space::NTuple{num_components, TP}, E::NTuple{num_components, TE}, two_poles::Bool
@@ -30,9 +33,7 @@ function _build_polar_extraction_and_dof_partition(
     extraction_coefficients = Vector{NTuple{num_components, Matrix{Float64}}}(
         undef, num_elements
     )
-    basis_indices = Vector{Indices{num_components, Vector{Int}, Vector{Int}}}(
-        undef, num_elements
-    )
+    basis_indices = Vector{Indices{num_components, Vector{Int}}}(undef, num_elements)
 
     # Convert global extraction matrix to element local extractions
     # (the matrix is transposed so that [tp_spline_space] * [extraction] = [Polar-splines])
@@ -50,26 +51,26 @@ function _build_polar_extraction_and_dof_partition(
         end
         # unique indices for global multicomponent polar bases
         basis_indices_el = unique(cat(rows_el...; dims=1))
-        # permutation mapping on element
-        index_perm_el = Vector{Vector{Int}}(undef, num_components)
+        # indices of the global multicomponent polar bases per component, ordered as in
+        # `basis_indices_el`
+        component_basis_indices_el = Vector{Vector{Int}}(undef, num_components)
         # Matrix of coefficients on element
         coeffs_el = Vector{Matrix{Float64}}(undef, num_components)
         for component_idx in 1:num_components
-            index_perm_el[component_idx] = findall(
+            component_basis_indices_el[component_idx] = filter(
                 x -> x in rows_el[component_idx], basis_indices_el
             )
             coeffs_el[component_idx] = permutedims(
                 Array(
                     E[component_idx][
-                        basis_indices_el[index_perm_el[component_idx]],
-                        cols_el[component_idx],
+                        component_basis_indices_el[component_idx], cols_el[component_idx]
                     ],
                 ),
             )
         end
 
-        # store basis indices and permutation on element
-        basis_indices[el_idx] = Indices(basis_indices_el, (index_perm_el...,))
+        # store basis indices on element
+        basis_indices[el_idx] = Indices(basis_indices_el, (component_basis_indices_el...,))
         # store Matrix of coefficients
         extraction_coefficients[el_idx] = (coeffs_el...,)
     end
@@ -79,30 +80,49 @@ function _build_polar_extraction_and_dof_partition(
     space_dim = size(E[1], 1)
 
     # Polar spline extraction operator
-    extraction_op = ExtractionOperator(
-        extraction_coefficients, basis_indices, num_elements, space_dim
+    block_pattern = ntuple(component_idx -> (component_idx, component_idx), num_components)
+    extraction_op = ExtractionOperator{num_components}(
+        block_pattern, extraction_coefficients, basis_indices, num_elements, space_dim
     )
 
-    # TODO: the following only uses the partitioning of the first component tp_space, this
-    # is wrong for multicomponent spaces
+    # construct dof partitioning for the polar spline space
     dof_partition = Vector{Vector{Vector{Int}}}(undef, 1)
     # dof partitioning for the tensor product space
-    dof_partition_tp = get_dof_partition(tp_space[1])
-    n_partn = length(dof_partition_tp[1])
-    dof_partition[1] = Vector{Vector{Int}}(undef, n_partn)
-    if two_poles
-        for i in 1:n_partn
-            dof_partition[1][i] = []
+    dof_partition_tp = ntuple(
+        component_id -> get_dof_partition(tp_space[component_id]), num_components
+    )
+    num_partition_tp = ntuple(
+        component_id -> length(dof_partition_tp[component_id][1]), num_components
+    )
+    for i in 1:num_components
+        if num_partition_tp[i] != 9
+            throw(
+                ArgumentError(
+                    "All dof partitions must have 9 pieces for two-dimensional tensor product spaces; got $(num_partition_tp[i]) for component $i instead.",
+                ),
+            )
         end
-    else
-        for i in 1:n_partn
-            if length(dof_partition_tp[1][i]) == 0
-                dof_partition[1][i] = []
-            else
-                # TODO!!
-                dof_partition[1][i] = []
-            end
-        end
+    end
+
+    dof_partition[1] = Vector{Vector{Int}}(undef, num_partition_tp[1])
+    for i in 1:num_partition_tp[1]
+        dof_partition[1][i] = []
+    end
+
+    if !two_poles
+        # get dofs on the top boundary of patch for each component
+        component_boundary_dofs = ntuple(
+            component_id -> vcat(dof_partition_tp[component_id][1][7:9]...), num_components
+        )
+        # convert them to dofs for the polar spline space using the extraction operator
+        polar_boundary_dofs = ntuple(
+            component_id -> SparseArrays.findnz(
+                E[component_id][:, component_boundary_dofs[component_id]]
+            )[1],
+            num_components,
+        )
+        dof_partition[1][8] = unique(vcat(polar_boundary_dofs...))
+        dof_partition[1][5] = setdiff(1:space_dim, dof_partition[1][8])
     end
 
     # return data needed for building polar splines
@@ -157,10 +177,12 @@ end
 # PolarSplines
 ############################################################################################
 
-struct PolarSplineSpace{num_components, T, TD, TE, TI, TJ, G, GP} <:
-       AbstractFESpace{2, num_components, 1}
+struct PolarSplineSpace{num_components, T, TD, TE, TI, G, GP} <:
+       AbstractFESpace{2, num_components}
     patch_spaces::T
-    extraction_op::ExtractionOperator{num_components, TE, TI, TJ}
+    extraction_op::ExtractionOperator{
+        num_components, num_components, num_components, TE, TI
+    }
     dof_partition::Vector{Vector{Vector{Int}}}
     regularity::Int
     global_extraction_matrix::NTuple{
@@ -196,7 +218,7 @@ struct PolarSplineSpace{num_components, T, TD, TE, TI, TJ, G, GP} <:
     - `zero_at_poles::Bool=false`: Whether functions are constrained to zero at poles.
 
     # Returns
-    - `::PolarSplineSpace{1, typeof(patch_spaces), typeof(degenerate_space), TE..., TI..., TJ...}`:
+    - `::PolarSplineSpace{1, typeof(patch_spaces), typeof(degenerate_space), TE, TI, G, GP}`:
         The scalar polar spline space.
     """
     function PolarSplineSpace(
@@ -261,7 +283,7 @@ struct PolarSplineSpace{num_components, T, TD, TE, TI, TJ, G, GP} <:
         end
 
         # first, build extraction operator and control triangle
-        E, control_triangle = extract_scalar_polar_splines_to_tensorproduct(
+        ET, control_triangle = extract_scalar_polar_splines_to_tensorproduct(
             degenerate_control_points, n_r, two_poles, zero_at_poles
         )
 
@@ -274,14 +296,14 @@ struct PolarSplineSpace{num_components, T, TD, TE, TI, TJ, G, GP} <:
 
         # build polar spline extraction operator and dof partitioning
         extraction_op, dof_partition = _build_polar_extraction_and_dof_partition(
-            patch_spaces, (E,), two_poles
+            patch_spaces, (ET,), two_poles
         )
 
         return new{
             1,
             typeof(patch_spaces),
             typeof(degenerate_space),
-            get_EIJ_types(extraction_op)...,
+            get_EI_types(extraction_op)...,
             G,
             GP,
         }(
@@ -289,7 +311,7 @@ struct PolarSplineSpace{num_components, T, TD, TE, TI, TJ, G, GP} <:
             extraction_op,
             dof_partition,
             regularity,
-            (E,),
+            (permutedims(ET),),
             control_triangle,
             two_poles,
             zero_at_poles,
@@ -322,7 +344,7 @@ struct PolarSplineSpace{num_components, T, TD, TE, TI, TJ, G, GP} <:
     - `::Bool=false`: Dummy argument to have a uniform constructor as the scalar case.
 
     # Returns
-    - `::PolarSplineSpace{2, typeof(patch_spaces), typeof(degenerate_space), TE..., TI..., TJ...}`:
+    - `::PolarSplineSpace{2, typeof(patch_spaces), typeof(degenerate_space), TE, TI, G, GP}`:
         The vector polar spline space.
     """
     function PolarSplineSpace(
@@ -402,13 +424,22 @@ struct PolarSplineSpace{num_components, T, TD, TE, TI, TJ, G, GP} <:
         end
 
         # first, build extraction operator and control triangle
-        E, control_triangle = extract_vector_polar_splines_to_tensorproduct(
+        ET, control_triangle = extract_vector_polar_splines_to_tensorproduct(
             degenerate_control_points, n_r, two_poles
+        )
+
+        # next, apply Curry-Schoenberg scaling to matrices to get correct normalization
+        # BUG: This is broken: `get_basis_integrals` requires an `element_id`
+        int_dp_r = LinearAlgebra.kron(ones(n_r), get_basis_integrals(dspace_p))
+        int_p_dr = LinearAlgebra.kron(get_basis_integrals(dspace_r), ones(n_p))
+        ET = (
+            ET[1] * LinearAlgebra.Diagonal(1 ./ int_dp_r),
+            ET[2] * LinearAlgebra.Diagonal(1 ./ int_p_dr),
         )
 
         # build polar spline extraction operator and dof partitioning
         extraction_op, dof_partition = _build_polar_extraction_and_dof_partition(
-            patch_spaces, E, two_poles
+            patch_spaces, ET, two_poles
         )
 
         regularity = 0
@@ -416,7 +447,7 @@ struct PolarSplineSpace{num_components, T, TD, TE, TI, TJ, G, GP} <:
             2,
             typeof(patch_spaces),
             typeof(degenerate_space),
-            get_EIJ_types(extraction_op)...,
+            get_EI_types(extraction_op)...,
             G,
             GP,
         }(
@@ -424,7 +455,7 @@ struct PolarSplineSpace{num_components, T, TD, TE, TI, TJ, G, GP} <:
             extraction_op,
             dof_partition,
             regularity,
-            E,
+            permutedims.(ET),
             control_triangle,
             two_poles,
             false,
@@ -448,12 +479,14 @@ function PolarSplineSpace(
     PS <: NTuple{num_components, TensorProductSpace{2, 1}},
     G <: Geometry.AbstractGeometry{2},
 }
+    parametric_geometry = get_parametric_geometry(degenerate_space)
+
     return PolarSplineSpace(
         patch_spaces,
         degenerate_control_points,
         degenerate_space,
         geometry,
-        geometry,
+        parametric_geometry,
         two_poles,
         zero_at_poles,
     )
@@ -466,14 +499,15 @@ function PolarSplineSpace(
     two_poles::Bool=false,
     zero_at_poles::Bool=false,
 ) where {num_components, PS <: NTuple{num_components, TensorProductSpace{2, 1}}}
-    geometry = DiscreteGeometry(degenerate_space, reshape(degenerate_control_points, :, 2))
+    parametric_geometry = get_parametric_geometry(degenerate_space)
+    geometry = FEGeometry(degenerate_space, reshape(degenerate_control_points, :, 2))
 
     return PolarSplineSpace(
         patch_spaces,
         degenerate_control_points,
         degenerate_space,
         geometry,
-        get_geometry(degenerate_space),
+        parametric_geometry,
         two_poles,
         zero_at_poles,
     )
@@ -799,16 +833,26 @@ end
 ############################################################################################
 
 function get_local_basis(
-    space::PolarSplineSpace{num_components},
+    space::PolarSplineSpace{1},
+    element_id::Int,
+    xi::Points.AbstractPoints{2},
+    nderivatives::Int,
+)
+    return evaluate(only(space.patch_spaces), element_id, xi, nderivatives)
+end
+
+function get_local_basis(
+    space::PolarSplineSpace{2},
     element_id::Int,
     xi::Points.AbstractPoints{2},
     nderivatives::Int,
     component_id::Int,
-) where {num_components}
-    if component_id > num_components
-        throw(ArgumentError("PolarSplineSpace only has $num_components component."))
+)
+    if component_id > 2
+        throw(ArgumentError("PolarSplineSpace only has 2 components."))
     end
-    return evaluate(space.patch_spaces[component_id], element_id, xi, nderivatives)[1]
+
+    return evaluate(space.patch_spaces[component_id], element_id, xi, nderivatives)
 end
 
 get_patch_spaces(space::PolarSplineSpace) = space.patch_spaces
@@ -819,7 +863,7 @@ end
 function assemble_global_extraction_matrix(
     space::PolarSplineSpace{num_components}
 ) where {num_components}
-    return permutedims(SparseArrays.sparse_hcat(space.global_extraction_matrix...))
+    return SparseArrays.sparse_vcat(space.global_extraction_matrix...)
 end
 
 function get_degenerate_control_points(space::PolarSplineSpace)
@@ -829,3 +873,53 @@ end
 function get_degenerate_space(space::PolarSplineSpace)
     return space.degenerate_space
 end
+
+function get_element_lengths(space::PolarSplineSpace, element_id::Int)
+    return get_element_lengths(get_patch_spaces(space)[1], element_id)
+end
+
+function get_element_vertices(space::PolarSplineSpace, element_id::Int)
+    return get_element_vertices(get_patch_spaces(space)[1], element_id)
+end
+
+function get_support(
+    space::PolarSplineSpace{num_components}, basis_id::Int
+) where {num_components}
+    # find which tensor-product bases contribute to the polar basis
+    basis_indices = [
+        SparseArrays.findnz(view(space.global_extraction_matrix[c], :, basis_id))[1] for
+        c in 1:num_components
+    ]
+    support = Int[]
+    for c in 1:num_components
+        if length(basis_indices[c]) > 0
+            union!(
+                support, get_support.(Ref(get_patch_spaces(space)[c]), basis_indices[c])...
+            )
+        end
+    end
+    return support
+end
+
+# function get_support(
+#     space::PolarSplineSpace{num_components}, basis_id::Int
+# ) where {num_components}
+#     patch_indices = ntuple(
+#         c -> SparseArrays.findnz(view(space.global_extraction_matrix[c], :, basis_id))[1],
+#         num_components,
+#     )
+#     #=
+#     For each patch, we `union` all the supports of all the basis indices found for that
+#     patch space.
+#     =#
+#     support::Vector{Int} = mapreduce(
+#         pair -> begin
+#             bi, ps = pair
+#             return mapreduce(b -> collect(get_support(ps, b)), union, bi)
+#         end,
+#         union,
+#         zip(patch_indices, get_patch_spaces(space)),
+#     )
+#
+#     return support
+# end

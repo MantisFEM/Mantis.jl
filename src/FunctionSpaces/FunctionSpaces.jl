@@ -9,12 +9,14 @@ import Graphs
 import LinearAlgebra
 import Memoization
 import SparseArrays
+import StaticArrays
 import ToeplitzMatrices
 
+using ..Topology
 using ..Geometry
 using ..Points
 using ..GeneralHelpers
-using ..Hierarchy
+using ..Hierarchical
 using ..TensorProducts
 
 """
@@ -39,7 +41,7 @@ abstract type AbstractEdgePolynomials <: AbstractCanonicalSpace end
 include("CanonicalSpaces/CanonicalSpaces.jl")
 
 """
-    AbstractFESpace{manifold_dim, num_components, num_patches} <: AbstractFunctionSpace
+    AbstractFESpace{manifold_dim, num_components} <: AbstractFunctionSpace
 
 Supertype for all finite element spaces. These can be of any dimension, with any number of
 components, and on any number of patches.
@@ -47,25 +49,19 @@ components, and on any number of patches.
 # Type parameters
 - `manifold_dim::Int`: Dimension of the manifold.
 - `num_components::Int`: Number of (output) components of the function space.
-- `num_patches::Int`: Number of patches over which the function space is defined.
 """
-abstract type AbstractFESpace{manifold_dim, num_components, num_patches} <:
-              AbstractFunctionSpace end
+abstract type AbstractFESpace{manifold_dim, num_components} <: AbstractFunctionSpace end
 
-function get_manifold_dim(
-    ::AbstractFESpace{manifold_dim, num_components, num_patches}
-) where {manifold_dim, num_components, num_patches}
+function get_manifold_dim(::AbstractFESpace{manifold_dim}) where {manifold_dim}
     return manifold_dim
 end
 function get_num_components(
-    ::AbstractFESpace{manifold_dim, num_components, num_patches}
-) where {manifold_dim, num_components, num_patches}
+    ::AbstractFESpace{manifold_dim, num_components}
+) where {manifold_dim, num_components}
     return num_components
 end
-function get_num_patches(
-    ::AbstractFESpace{manifold_dim, num_components, num_patches}
-) where {manifold_dim, num_components, num_patches}
-    return num_patches
+function get_num_patches(space::AbstractFESpace)
+    return Topology.get_num_patches(get_topology(space))
 end
 
 function check_geometry(space_1::AbstractFunctionSpace, space_2::AbstractFunctionSpace)
@@ -75,10 +71,14 @@ function check_geometry(space_1::AbstractFunctionSpace, space_2::AbstractFunctio
 end
 
 # TensorProducts module interface
-TensorProducts.get_num_objects(space::AbstractFESpace) = get_num_basis(space)
+TensorProducts.get_num_objects(space::AbstractFunctionSpace) = get_num_basis(space)
+# Hierarchical module interface
+Hierarchical.get_num_objects(space::AbstractFunctionSpace) = get_num_basis(space)
 
+include("FEGeometry.jl")
 include("FiniteElementSpaces/FiniteElementSpaces.jl")
-include("AdaptiveRefinement/AdaptiveRefinement.jl")
+
+include("Hierarchical/Hierarchical.jl")
 
 # helper functions for convenience
 include("./FunctionSpaceHelpers.jl")

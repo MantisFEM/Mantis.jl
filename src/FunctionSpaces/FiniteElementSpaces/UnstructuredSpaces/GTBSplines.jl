@@ -1,21 +1,21 @@
 """
-    GTBSplineSpace{num_patches, T, TE, TI, TJ} <: AbstractFESpace{1, 1, num_patches}
+    GTBSplineSpace{T, G, GP, TE, TI} <: AbstractFESpace{1, 1}
 
 Constructs a GTBSplineSpace from a tuple of NURBS or B-spline spaces and a vector of
 regularity conditions. Periodic spaces are a special case of GTBSplines for
 `num_patches = 1` and `regularity = [r]` with `r > -1`; see [Hiemstra2020](@cite).
 
 # Fields
-- `patch_spaces::NTuple{num_patches, T}`: A tuple of `num_patches` NURBS or B-spline spaces.
-- `extraction_op::ExtractionOperator{1, TE, TI, TJ}`: The extraction operator for the
-    GTBSpline space.
+- `patch_spaces::Vector{T}`: A vector of NURBS or B-spline spaces, one per patch.
+- `extraction_op::ExtractionOperator{1, TE, TI}`: The extraction operator for the GTBSpline 
+    space.
 - `dof_partition::Vector{Vector{Vector{Int}}}`: A vector of vectors of vectors of integers
     representing the degree of freedom partitioning.
 - `regularity::Vector{Int}`: A vector of regularity conditions at the interfaces between
     the spaces.
 
 # Arguments for constructor
-- `patch_spaces::NTuple{num_patches, T}`: A tuple of `num_patches` NURBS or B-spline spaces.
+- `patch_spaces::Vector{T}`: A vector of NURBS or B-spline spaces, one per patch.
 - `regularity::Vector{Int}`: A vector of regularity conditions at the interfaces between
     the spaces.
 - `num_dofs_left::Int`: The number of degrees of freedom at the left boundary. Default is
@@ -29,31 +29,48 @@ regularity conditions. Periodic spaces are a special case of GTBSplines for
 - `ArgumentError`: If the minimal polynomial degree of any pair of adjacent spaces is less
     than the corresponding regularity condition.
 """
-struct GTBSplineSpace{num_patches, T, G, GP, TE, TI, TJ} <:
-       AbstractFESpace{1, 1, num_patches}
-    patch_spaces::T
+struct GTBSplineSpace{T, G, GP, TE, TI} <: AbstractFESpace{1, 1}
+    patch_spaces::Vector{T}
     geometry::G
     parametric_geometry::GP
-    extraction_op::ExtractionOperator{1, TE, TI, TJ}
+    extraction_op::ExtractionOperator{1, 1, 1, TE, TI}
     dof_partition::Vector{Vector{Vector{Int}}}
     regularity::Vector{Int}
     num_dofs_left::Int
     num_dofs_right::Int
+    gtb_spline_to_b_spline_map::Vector{AbstractVector{Int}}
 
     function GTBSplineSpace(
-        patch_spaces::T,
+        patch_spaces::Tuple,
         regularity::Vector{Int},
         num_dofs_left::Int=-1,
         num_dofs_right::Int=-1,
-    ) where {
-        num_patches, S <: Union{BSplineSpace, RationalFESpace}, T <: NTuple{num_patches, S}
-    }
+    )
+        return GTBSplineSpace([patch_spaces...], regularity, num_dofs_left, num_dofs_right)
+    end
+
+    function GTBSplineSpace(
+        patch_spaces::Vector{T},
+        regularity::Vector{Int},
+        num_dofs_left::Int=-1,
+        num_dofs_right::Int=-1,
+    ) where {T <: Union{BSplineSpace, RationalFESpace}}
         # Create the multi-patch geometry from the geometries of the given spaces. Each of
         # those geometries is restricted to have only one patch.
         patch_geometries = map(get_geometry, patch_spaces)
-        geometry = Geometry.UnstructuredGeometry(patch_geometries) # General, but not ideal.
+        num_patches = length(patch_spaces)
+        # The patches form a periodic chain: patch i meets patch i + 1, and the last meets
+        # the first. An interface is opened up by a regularity of -1, not by the topology.
+        # question: for num_patches = 1, won't this create a self-looping single patch? Can
+        # we handle this?
+        topology = Topology.MeshTopology(
+            Tuple((i, mod1(i + 1, num_patches)) for i in 1:num_patches), Topology.LINE
+        )
+        geometry = Geometry.UnstructuredGeometry(patch_geometries, topology)
         patch_parametric_geometries = map(get_parametric_geometry, patch_spaces)
-        parametric_geometry = Geometry.UnstructuredGeometry(patch_parametric_geometries)
+        parametric_geometry = Geometry.UnstructuredGeometry(
+            patch_parametric_geometries, topology
+        )
 
         # Check if the number of regularity conditions matches the number of interfaces
         if length(regularity) != num_patches
@@ -86,7 +103,10 @@ struct GTBSplineSpace{num_patches, T, G, GP, TE, TI, TJ} <:
         end
 
         # Create the extraction operator
-        extraction_op = extract_gtbspline_to_bspline(patch_spaces, regularity)
+        extraction_op, gtb_spline_to_b_spline_map = extract_and_relate_gtbspline_to_bspline(
+            patch_spaces, regularity
+        )
+
         # number of element offsets per patch
         num_elements_offset = cumsum([0; collect(get_num_elements.(patch_spaces))])
 
@@ -162,11 +182,7 @@ struct GTBSplineSpace{num_patches, T, G, GP, TE, TI, TJ} <:
         end
 
         return new{
-            num_patches,
-            T,
-            typeof(geometry),
-            typeof(parametric_geometry),
-            get_EIJ_types(extraction_op)...,
+            T, typeof(geometry), typeof(parametric_geometry), get_EI_types(extraction_op)...
         }(
             patch_spaces,
             geometry,
@@ -176,29 +192,37 @@ struct GTBSplineSpace{num_patches, T, G, GP, TE, TI, TJ} <:
             regularity,
             num_dofs_left,
             num_dofs_right,
+            gtb_spline_to_b_spline_map,
         )
     end
 end
 
-function get_num_local_basis_per_patch(
-    space::GTBSplineSpace{num_patches}
-) where {num_patches}
-    return ntuple(num_patches) do i
-        return get_num_basis(get_patch_spaces(space)[i])
-    end
+function get_num_local_basis_per_patch(space::GTBSplineSpace)
+    return [
+        get_num_basis(get_patch_spaces(space)[patch_id]) for
+        patch_id in get_num_patches(space)
+    ]
+end
+
+function get_element_lengths(space::GTBSplineSpace, element_id::Int)
+    patch_id, local_element_id = get_patch_and_local_element_id(space, element_id)
+
+    return get_element_lengths(get_patch_spaces(space)[patch_id], local_element_id)
+end
+
+function get_element_vertices(space::GTBSplineSpace, element_id::Int)
+    patch_id, local_element_id = get_patch_and_local_element_id(space, element_id)
+
+    return get_element_vertices(get_patch_spaces(space)[patch_id], local_element_id)
 end
 
 function get_local_basis(
-    space::GTBSplineSpace,
-    element_id::Int,
-    xi::Points.AbstractPoints{1},
-    nderivatives::Int,
-    component_id::Int=1,
+    space::GTBSplineSpace, element_id::Int, xi::Points.AbstractPoints{1}, nderivatives::Int
 )
     # We need space ID and local element ID to know which function space to evaluate.
     patch_id, patch_element_id = get_patch_and_local_element_id(space, element_id)
 
-    return evaluate(get_patch_spaces(space)[patch_id], patch_element_id, xi, nderivatives)[1]
+    return evaluate(get_patch_spaces(space)[patch_id], patch_element_id, xi, nderivatives)
 end
 
 get_patch_spaces(space::GTBSplineSpace) = space.patch_spaces
@@ -206,10 +230,11 @@ function get_max_local_dim(space::GTBSplineSpace)
     return maximum(get_max_local_dim.(get_patch_spaces(space)))
 end
 
-function get_derivative_space(space::GTBSplineSpace{num_patches}) where {num_patches}
-    patch_spaces_der = ntuple(num_patches) do i
-        return get_derivative_space(get_patch_spaces(space)[i])
-    end
+function get_derivative_space(space::GTBSplineSpace)
+    patch_spaces_der = [
+        get_derivative_space(get_patch_spaces(space)[patch_id]) for
+        patch_id in 1:get_num_patches(space)
+    ]
     regularity_der = space.regularity .- 1
     regularity_der = [max(r, -1) for r in regularity_der]
 
@@ -219,6 +244,26 @@ function get_derivative_space(space::GTBSplineSpace{num_patches}) where {num_pat
         max(space.num_dofs_left - 1, -1),
         max(space.num_dofs_right - 1, -1),
     )
+end
+
+function get_support(space::GTBSplineSpace, basis_id::Int)
+    # get the B-splines that form this GTB-spline
+    bspline_ids = space.gtb_spline_to_b_spline_map[basis_id]
+    # Number of local basis functions
+    num_local_basis = get_num_local_basis_per_patch(space)
+    num_local_basis_offset = cumsum([0; num_local_basis...])
+
+    # find the supports of B-splines
+    function _get_bspline_support(basis_id::Int)
+        patch_id = findlast(c -> c < basis_id, num_local_basis_offset)
+        basis_id -= num_local_basis_offset[patch_id]
+        return get_global_element_id.(
+            Ref(space),
+            Ref(patch_id),
+            get_support(get_patch_spaces(space)[patch_id], basis_id),
+        )
+    end
+    return union!(_get_bspline_support.(bspline_ids)...)
 end
 
 function assemble_global_extraction_matrix(
@@ -256,3 +301,15 @@ end
 get_constructor_num_dofs_left(space::GTBSplineSpace) = space.num_dofs_left
 get_constructor_num_dofs_right(space::GTBSplineSpace) = space.num_dofs_right
 get_patch_interface_regularities(space::GTBSplineSpace) = space.regularity
+
+function get_basis_integrals(
+    space::GTBSplineSpace{num_patches}, element_id::Int
+) where {num_patches}
+    patch_id, local_element_id = get_patch_and_local_element_id(space, element_id)
+    local_basis_integrals = get_basis_integrals(
+        get_patch_spaces(space)[patch_id], local_element_id
+    )
+    extraction_coefficients = get_extraction_coefficients(space, element_id)
+
+    return extraction_coefficients' * local_basis_integrals
+end
