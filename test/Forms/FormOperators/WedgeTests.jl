@@ -135,14 +135,19 @@ function test_combinations_2d(complex, q_rule)
     return nothing
 end
 
-function test_nested_mixed_wedge_2d(complex, q_rule)
+function test_nested_mixed_wedge(complex, q_rule)
     # A wedge between a form field and a form space (expression rank 1) nested inside an
-    # expression of rank 2, as in the convective term (w⁰ ∧ ⋆u¹, v¹) of the Navier-Stokes
-    # equations in rotational form.
+    # expression of rank 2, e.g., as in the convective term (w⁰ ∧ ⋆u¹, v¹) of the Navier-Stokes
+    # equations in rotational form in 2D.
+    n_manifold = length(complex) - 1
     ϵ⁰ = complex[1]
     ϵ¹ = complex[2]
+    ϵⁿ⁻¹ = complex[end - 1]
     ε⁰ = Forms.FormField(ϵ⁰, collect(range(-1.0, 1.0; length=Forms.get_num_basis(ϵ⁰))))
     ε¹ = Forms.FormField(ϵ¹, collect(range(-1.0, 1.0; length=Forms.get_num_basis(ϵ¹))))
+    εⁿ⁻¹ = Forms.FormField(
+        ϵⁿ⁻¹, collect(range(-1.0, 1.0; length=Forms.get_num_basis(ϵⁿ⁻¹)))
+    )
 
     # Basis-related queries on a mixed wedge are forwarded to the factor with the basis.
     mixed_wedge = ε⁰ ∧ ★(ϵ¹)
@@ -155,17 +160,20 @@ function test_nested_mixed_wedge_2d(complex, q_rule)
         Forms.get_estimated_nnz_per_elem(ϵ¹)
 
     # ∫ v¹ ∧ ★(w⁰ ∧ ★u¹) = -∫ v¹ ∧ (w⁰ ∧ u¹), which is skew-symmetric in (v¹, u¹).
-    with_hodge = ∫(ϵ¹ ∧ ★(ε⁰ ∧ ★(ϵ¹)), q_rule)
-    without_hodge = ∫(ϵ¹ ∧ (ε⁰ ∧ ϵ¹), q_rule)
+    with_hodge = ∫(ϵ¹ ∧ ★(ε⁰ ∧ ★(ϵⁿ⁻¹)), q_rule)
+    without_hodge = ∫(ϵ¹ ∧ (ε⁰ ∧ ϵⁿ⁻¹), q_rule)
     # The other linearization: the 0-form is the basis and the 1-form the field.
-    other_linearization = ∫(ϵ¹ ∧ ★(ϵ⁰ ∧ ★(ε¹)), q_rule)
+    other_linearization = ∫(ϵ¹ ∧ ★(ϵ⁰ ∧ ★(εⁿ⁻¹)), q_rule)
     for element_id in 1:Quadrature.get_num_base_elements(q_rule)
         with_hodge_eval, with_hodge_indices = Forms.evaluate(with_hodge, element_id)
         without_hodge_eval, without_hodge_indices = Forms.evaluate(
             without_hodge, element_id
         )
-        @test all(isapprox.(with_hodge_eval, -without_hodge_eval; atol=1e-12))
-        @test all(isapprox.(with_hodge_eval, -transpose(with_hodge_eval); atol=1e-12))
+        @test all(
+            isapprox.(
+                with_hodge_eval, ((-1)^(n_manifold - 1)) .* without_hodge_eval; atol=1e-12
+            ),
+        )
         @test with_hodge_indices == without_hodge_indices
         @test length(with_hodge_indices) == 2
 
@@ -442,21 +450,13 @@ dΩ₂ = Quadrature.StandardQuadrature(
     @testset "CartesianGeometry" begin
         test_inner_prod_equality(cart_complex_2d, dΩ₂)
         test_combinations_2d(cart_complex_2d, dΩ₂)
-<<<<<<< HEAD
-        test_wedge_values(cart_complex_2d, dΩ₂)
-=======
-        test_nested_mixed_wedge_2d(cart_complex_2d, dΩ₂)
->>>>>>> 425e1f69d (fix: bug in `get_estimated_nnz_per_elem` for wedge)
+        test_nested_mixed_wedge(cart_complex_2d, dΩ₂)
     end
 
     @testset "MappedGeometry" begin
         test_inner_prod_equality(curv_complex_2d, dΩ₂)
         test_combinations_2d(curv_complex_2d, dΩ₂)
-<<<<<<< HEAD
-        test_wedge_values(curv_complex_2d, dΩ₂)
-=======
-        test_nested_mixed_wedge_2d(curv_complex_2d, dΩ₂)
->>>>>>> 425e1f69d (fix: bug in `get_estimated_nnz_per_elem` for wedge)
+        test_nested_mixed_wedge(curv_complex_2d, dΩ₂)
     end
 end
 
@@ -514,13 +514,13 @@ dΩ₃ = Quadrature.StandardQuadrature(
     @testset "CartesianGeometry" begin
         test_inner_prod_equality(cart_complex_3d, dΩ₃)
         test_combinations_3d(cart_complex_3d, dΩ₃)
-        test_wedge_values(cart_complex_3d, dΩ₃)
+        test_nested_mixed_wedge(cart_complex_3d, dΩ₃)
     end
 
     @testset "MappedGeometry" begin
         test_inner_prod_equality(curv_complex_3d, dΩ₃)
         test_combinations_3d(curv_complex_3d, dΩ₃)
-        test_wedge_values(curv_complex_3d, dΩ₃)
+        test_nested_mixed_wedge(curv_complex_3d, dΩ₃)
     end
 end
 
