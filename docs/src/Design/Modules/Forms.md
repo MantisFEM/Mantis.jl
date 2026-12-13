@@ -283,6 +283,7 @@ To retrieve the underlying form, you can use one of the following functions.
 get_form
 get_forms
 get_form_space_tree
+get_basis_form
 ```
 
 Additionally, every form is defined on some geometry.
