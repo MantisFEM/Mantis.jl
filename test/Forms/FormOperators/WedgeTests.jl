@@ -145,7 +145,9 @@ function test_nested_mixed_wedge(complex, q_rule)
     ϵⁿ⁻¹ = complex[end - 1]
     ε⁰ = Forms.FormField(ϵ⁰, collect(range(-1.0, 1.0; length=Forms.get_num_basis(ϵ⁰))))
     ε¹ = Forms.FormField(ϵ¹, collect(range(-1.0, 1.0; length=Forms.get_num_basis(ϵ¹))))
-    εⁿ⁻¹ = Forms.FormField(ϵⁿ⁻¹, collect(range(-1.0, 1.0; length=Forms.get_num_basis(ϵⁿ⁻¹))))
+    εⁿ⁻¹ = Forms.FormField(
+        ϵⁿ⁻¹, collect(range(-1.0, 1.0; length=Forms.get_num_basis(ϵⁿ⁻¹)))
+    )
 
     # Basis-related queries on a mixed wedge are forwarded to the factor with the basis.
     mixed_wedge = ε⁰ ∧ ★(ϵ¹)
@@ -167,7 +169,11 @@ function test_nested_mixed_wedge(complex, q_rule)
         without_hodge_eval, without_hodge_indices = Forms.evaluate(
             without_hodge, element_id
         )
-        @test all(isapprox.(with_hodge_eval, ((-1)^(n_manifold-1)).*without_hodge_eval; atol=1e-12))
+        @test all(
+            isapprox.(
+                with_hodge_eval, ((-1)^(n_manifold - 1)) .* without_hodge_eval; atol=1e-12
+            ),
+        )
         @test with_hodge_indices == without_hodge_indices
         @test length(with_hodge_indices) == 2
 
