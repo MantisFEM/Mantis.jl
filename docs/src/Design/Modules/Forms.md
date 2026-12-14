@@ -232,6 +232,15 @@ dstar
 δ
 ```
 
+### [Jump](@id FormsJump)
+The jump measures how much a form changes across the facets between elements. Therefore,
+this operator is only defined on facets, and as a consequence is evaluated on a
+lower-dimensional set of points – unlike most operators.
+```@docs
+Jump
+evaluate(::Jump{manifold_dim}, ::Int, ::Points.AbstractPoints{facet_dim}) where {manifold_dim, facet_dim}
+```
+
 ### [Algebraic](@id FormsAlgebraic)
 The algebraic operators allow you to use operators like addition, subtraction, and multiplication by a scalar on any form. 
 These operations are implemented as `UnaryFormTransformation` or `BinaryFormTransformation`, depending on whether the operator is a unary or binary operator, respectively.
