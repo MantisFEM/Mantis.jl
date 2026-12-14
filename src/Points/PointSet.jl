@@ -93,3 +93,22 @@ get_num_points(points::PointSet) = points.num_points
 function Base.getindex(points::PointSet{manifold_dim}, i::Int) where {manifold_dim}
     return ntuple(dim -> get_input_points(points)[dim][i], manifold_dim)
 end
+
+function embed(
+    xi::PointSet{manifold_dim, T, NTuple{manifold_dim, V}}, d::Int, value::T
+) where {manifold_dim, T, V <: AbstractVector{T}}
+    # STABILITY: The type restriction to `V` is needed to ensure no runtime dispatch in this
+    # method.
+    input_points = get_input_points(xi)
+    points = ntuple(Val(manifold_dim + 1)) do k
+        if k < d
+            return input_points[k]
+        elseif k > d
+            return input_points[k - 1]
+        else
+            return _embedding_points(V, value, get_num_points(xi))
+        end
+    end
+
+    return PointSet(points)
+end
