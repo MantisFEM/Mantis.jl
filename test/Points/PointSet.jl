@@ -3,6 +3,8 @@ module PointSetTests
 using Mantis
 using Test
 
+include("../TestHelpers.jl")
+
 @test_throws ArgumentError Points.PointSet([1, 2], [1, 2, 3])
 
 input_points = [
@@ -57,5 +59,53 @@ end
 @test typeof(
     Points.PointSet(1:2, [1, 2], LinRange(0, 1, 2), zeros(Float32, 2)).input_points
 ) == Tuple{Vector{Float64}, Vector{Float64}, LinRange{Float64, Int}, Vector{Float64}}
+
+@testset "embed" begin
+    insert_at(p::Tuple, d, v) = (p[1:(d - 1)]..., v, p[d:end]...)
+
+    @testset "1D into 2D" begin
+        xi = Points.PointSet([0.0, 0.5, 1.0])
+        # Each point (x,) of xi becomes (0.25, x) for d = 1 and (x, 0.25) for d = 2.
+        expected_points = Dict(
+            1 => [(0.25, 0.0), (0.25, 0.5), (0.25, 1.0)],
+            2 => [(0.0, 0.25), (0.5, 0.25), (1.0, 0.25)],
+        )
+        @test @expected expected_points d -> collect(Points.embed(xi, d, 0.25))
+    end
+
+    @testset "2D into 3D" begin
+        xi = Points.PointSet([0.0, 1.0, 2.0], [3.0, 4.0, 5.0])
+        # Each point (x, y) of xi becomes (x, y) with 0.5 inserted at position d.
+        expected_points = Dict(
+            1 => [(0.5, 0.0, 3.0), (0.5, 1.0, 4.0), (0.5, 2.0, 5.0)],
+            2 => [(0.0, 0.5, 3.0), (1.0, 0.5, 4.0), (2.0, 0.5, 5.0)],
+            3 => [(0.0, 3.0, 0.5), (1.0, 4.0, 0.5), (2.0, 5.0, 0.5)],
+        )
+        @test @expected expected_points d -> collect(Points.embed(xi, d, 0.5))
+        # Same thing with LinRange
+        xi = Points.PointSet(LinRange(0.0, 2.0, 3), LinRange(3.0, 5.0, 3))
+        @test @expected expected_points d -> collect(Points.embed(xi, d, 0.5))
+    end
+
+    @testset "Properties" begin
+        for manifold_dim in 1:3, d in 1:(manifold_dim + 1)
+            xi = Points.PointSet(input_points[manifold_dim])
+            embedded = Points.embed(xi, d, 0.3)
+            @test embedded isa Points.PointSet{manifold_dim + 1, Float64}
+            @test Points.get_num_points(embedded) == Points.get_num_points(xi)
+            @test collect(embedded) == [insert_at(p, d, 0.3) for p in xi]
+        end
+    end
+
+    @testset "Errors" begin
+        xi = Points.PointSet([0.0, 1.0], [2.0, 3.0])
+        # d must lie in 1:manifold_dim+1.
+        @test_throws BoundsError Points.embed(xi, 0, 0.5)
+        @test_throws BoundsError Points.embed(xi, 4, 0.5)
+        # Only homogeneous types are supported.
+        mixed = Points.PointSet([0.0, 1.0], LinRange(0.0, 1.0, 2))
+        @test_throws MethodError Points.embed(mixed, 1, 0.5)
+    end
+end
 
 end

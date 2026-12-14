@@ -192,3 +192,33 @@ function Base.getindex(
 
     return ntuple(dim -> input_points[dim][i[dim]], manifold_dim)
 end
+
+function embed(
+    xi::TensorProductPoints{manifold_dim, T, NTuple{manifold_dim, V}}, d::Int, value::T
+) where {manifold_dim, T, V <: AbstractVector{T}}
+    # STABILITY: The type restriction to `Vector{T}` is needed to ensure no runtime
+    # dispatch in this method.
+    input_points = get_input_points(xi)
+    points = ntuple(Val(manifold_dim + 1)) do k
+        if k < d
+            return input_points[k]
+        elseif k > d
+            input_points[k - 1]
+        else # k = d
+            return _embedding_points(V, value, 1)
+        end
+    end
+
+    input_order = get_iteration_order(xi)
+    iteration_order = ntuple(Val(manifold_dim + 1)) do k
+        if k < d
+            input_order[k]
+        elseif k > d
+            input_order[k - 1]
+        else # k = d
+            manifold_dim + 1
+        end
+    end
+
+    return TensorProductPoints(points; iteration_order=iteration_order)
+end

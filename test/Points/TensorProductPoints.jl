@@ -3,6 +3,8 @@ module TensorProductPointsTests
 using Mantis
 using Test
 
+include("../TestHelpers.jl")
+
 # iteration order with excessive manifold dimensions
 @test_throws TypeError Points.TensorProductPoints(1:2, 1:2; iteration_order=(1, 2, 3))
 # iteration order out-of-bounds
@@ -206,5 +208,87 @@ points = Mantis.Points.TensorProductPoints(1:2, 1:3, 1:4; iteration_order=(3, 1,
         Points.TensorProductPoints(1:2, [1, 2], LinRange(0, 1, 2), zeros(Float32, 2))
     ),
 ) == Tuple{Vector{Float64}, Vector{Float64}, LinRange{Float64, Int}, Vector{Float64}}
+
+@testset "embed" begin
+    insert_at(p::Tuple, d, v) = (p[1:(d - 1)]..., v, p[d:end]...)
+
+    @testset "1D into 2D" begin
+        xi = Points.TensorProductPoints([0.0, 0.5, 1.0])
+        # The factor [0.25] is inserted at position d, so the factors are
+        # ([0.25], [0, .5, 1]) for d = 1 and ([0, .5, 1], [0.25]) for d = 2.
+        expected_points = Dict(
+            1 => [(0.25, 0.0), (0.25, 0.5), (0.25, 1.0)],
+            2 => [(0.0, 0.25), (0.5, 0.25), (1.0, 0.25)],
+        )
+        @test @expected expected_points d -> collect(Points.embed(xi, d, 0.25))
+        # The old rank 1 is kept and the new dimension d gets the slowest rank, 2.
+        expected_order = Dict(1 => (2, 1), 2 => (1, 2))
+        @test @expected expected_order d ->
+            Points.get_iteration_order(Points.embed(xi, d, 0.25))
+    end
+
+    @testset "2D into 3D" begin
+        xi = Points.TensorProductPoints([0.0, 1.0], [0.1, 0.9])
+        # The factor [0.5] is inserted at position d; the first dimension changes fastest.
+        expected_points = Dict(
+            1 => [(0.5, 0.0, 0.1), (0.5, 1.0, 0.1), (0.5, 0.0, 0.9), (0.5, 1.0, 0.9)],
+            2 => [(0.0, 0.5, 0.1), (1.0, 0.5, 0.1), (0.0, 0.5, 0.9), (1.0, 0.5, 0.9)],
+            3 => [(0.0, 0.1, 0.5), (1.0, 0.1, 0.5), (0.0, 0.9, 0.5), (1.0, 0.9, 0.5)],
+        )
+        @test @expected expected_points d -> collect(Points.embed(xi, d, 0.5))
+        # Same thing with `LinRange`
+        xi = Points.TensorProductPoints(LinRange(0.0, 1.0, 2), LinRange(0.1, 0.9, 2))
+        @test @expected expected_points d -> collect(Points.embed(xi, d, 0.5))
+    end
+
+    @testset "2D into 3D, iteration_order=(2, 1)" begin
+        xi = Points.TensorProductPoints([0.0, 1.0], [0.1, 0.9]; iteration_order=(2, 1))
+        # The second dimension changes fastest: xi gives (0, .1), (0, .9), (1, .1), (1, .9).
+        # Inserting the singleton factor [0.5] at d keeps that order.
+        expected_points = Dict(
+            1 => [(0.5, 0.0, 0.1), (0.5, 0.0, 0.9), (0.5, 1.0, 0.1), (0.5, 1.0, 0.9)],
+            2 => [(0.0, 0.5, 0.1), (0.0, 0.5, 0.9), (1.0, 0.5, 0.1), (1.0, 0.5, 0.9)],
+            3 => [(0.0, 0.1, 0.5), (0.0, 0.9, 0.5), (1.0, 0.1, 0.5), (1.0, 0.9, 0.5)],
+        )
+        @test @expected expected_points d -> collect(Points.embed(xi, d, 0.5))
+        # The old ranks (2, 1) are kept and the new dimension d gets the slowest rank, 3.
+        expected_order = Dict(1 => (3, 2, 1), 2 => (2, 3, 1), 3 => (2, 1, 3))
+        @test @expected expected_order d ->
+            Points.get_iteration_order(Points.embed(xi, d, 0.5))
+    end
+
+    @testset "Properties" begin
+        # All iteration orders for 1D, 2D and 3D.
+        iteration_orders = [
+            [(1,)],
+            [(1, 2), (2, 1)],
+            [(1, 2, 3), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 2), (3, 2, 1)],
+        ]
+        for manifold_dim in 1:3, order in iteration_orders[manifold_dim]
+            xi = Points.TensorProductPoints(
+                input_points[manifold_dim]; iteration_order=order
+            )
+            for d in 1:(manifold_dim + 1)
+                embedded = Points.embed(xi, d, 0.3)
+                @test embedded isa Points.TensorProductPoints{manifold_dim + 1, Float64}
+                @test Points.get_factor_points(embedded) ==
+                    insert_at(Points.get_factor_points(xi), d, [0.3])
+                @test Points.get_num_points(embedded) == Points.get_num_points(xi)
+                @test isperm(Points.get_iteration_order(embedded))
+                @test collect(embedded) == [insert_at(p, d, 0.3) for p in xi]
+            end
+        end
+    end
+
+    @testset "Errors" begin
+        xi = Points.TensorProductPoints([0.0, 1.0], [2.0, 3.0])
+        # d must lie in 1:manifold_dim+1.
+        @test_throws BoundsError Points.embed(xi, 0, 0.5)
+        @test_throws BoundsError Points.embed(xi, 4, 0.5)
+        # Only homogeneous types are supported
+        mixed = Points.TensorProductPoints([0.0, 1.0], LinRange(0.0, 1.0, 2))
+        @test_throws MethodError Points.embed(mixed, 1, 0.5)
+    end
+end
 
 end

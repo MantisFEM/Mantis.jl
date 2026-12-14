@@ -164,6 +164,49 @@ function Base.iterate(points::AbstractPoints, i::Int)
     return getindex(points, i), i
 end
 
+"""
+    embed(
+        xi::AbstractPoints{manifold_dim, T}, d::Int, value::T
+    ) where {manifold_dim, T}
+
+Return the `manifold_dim+1`-dimensional set of points where dimension `d` has the single
+point `value` and the other dimensions have the points of `xi`.
+
+# Examples
+```jldoctest
+julia> using Mantis
+
+julia> xi = Points.TensorProductPoints([0.0, 1.0], [0.1, 0.9]);
+
+julia> collect(Points.embed(xi, 2, 0.5))
+4-element Vector{Tuple{Float64, Float64, Float64}}:
+ (0.0, 0.5, 0.1)
+ (1.0, 0.5, 0.1)
+ (0.0, 0.5, 0.9)
+ (1.0, 0.5, 0.9)
+```
+
+# Exceptions
+- `MethodError`: The concrete methods of this function type-check for homogeneous
+    per-dimension `AbstractVector` types. For instance, it is not possible to use this
+    function with `xi = Points.PointSet([0.0, 1.0], LinRange(0.0, 1.0, 2))`.
+"""
+function embed(
+    xi::AbstractPoints{manifold_dim, T}, d::Int, value::T
+) where {manifold_dim, T}
+    return throw(MethodError(embed, (xi, d, value)))
+end
+
+function _embedding_points(::Type{V}, value::T, num_points::Int) where {T, V <: Vector{T}}
+    return fill(value, num_points)
+end
+
+function _embedding_points(
+    ::Type{V}, value::T, num_points::Int
+) where {T, V <: LinRange{T, Int}}
+    return LinRange(value, value, num_points)
+end
+
 ############################################################################################
 #                                         Includes                                         #
 ############################################################################################

@@ -5,6 +5,9 @@ using Test
 @testset "TensorProducts" begin
     include("TensorProductsInferenceTests.jl")
 end
+@testset "Points" begin
+    include("PointsInferenceTests.jl")
+end
 @testset "Geometry" begin
     include("GeometryInferenceTests.jl")
 end
