@@ -30,6 +30,9 @@ end
     @testset "Jump" begin
         include("Forms/JumpInferenceTests.jl")
     end
+    @testset "PatchTrace" begin
+        include("Forms/PatchTraceInferenceTests.jl")
+    end
     @testset "Pullback" begin
         include("Forms/PullbackInferenceTests.jl")
     end

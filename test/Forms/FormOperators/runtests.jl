@@ -26,5 +26,8 @@ end
 @testset "Jump" verbose = true begin
     include("JumpTests.jl")
 end
+@testset "PatchTrace" verbose = true begin
+    include("PatchTraceTests.jl")
+end
 
 end
