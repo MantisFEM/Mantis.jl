@@ -241,6 +241,16 @@ Jump
 evaluate(::Jump{manifold_dim}, ::Int, ::Points.AbstractPoints{facet_dim}) where {manifold_dim, facet_dim}
 ```
 
+### [Traces](@id FormsTraces)
+The traces restrict a form defined on the facets of a patch, such as a [`Jump`](@ref), to
+the facets themselves. The result is a form on a manifold of one dimension less.
+```@docs
+PatchTrace
+γ
+NormalPatchTrace
+γₙ
+```
+
 ### [Algebraic](@id FormsAlgebraic)
 The algebraic operators allow you to use operators like addition, subtraction, and multiplication by a scalar on any form. 
 These operations are implemented as `UnaryFormTransformation` or `BinaryFormTransformation`, depending on whether the operator is a unary or binary operator, respectively.
