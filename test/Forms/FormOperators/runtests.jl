@@ -23,5 +23,8 @@ end
 @testset "Integral" verbose = true begin
     include("IntegralTests.jl")
 end
+@testset "Jump" verbose = true begin
+    include("JumpTests.jl")
+end
 
 end

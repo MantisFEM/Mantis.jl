@@ -141,6 +141,12 @@ function get_factor_element_ids(geometry::CartesianGeometry, element_id::Int)
     return Tuple(get_cart_num_elements(geometry, patch_id)[local_element_id]), patch_id
 end
 
+function get_factor_num_elements(
+    geometry::CartesianGeometry{manifold_dim, image_dim, 1}
+) where {manifold_dim, image_dim}
+    return get_factor_num_elements(geometry, 1)
+end
+
 function get_factor_num_elements(geometry::CartesianGeometry, patch_id::Int)
     # The cartesian number of elements is always ordered and created with the number of
     # elements in each factor. So, its last entry is the total number of elements per
