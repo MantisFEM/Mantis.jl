@@ -27,6 +27,9 @@ end
     @testset "Integral" begin
         include("Forms/IntegralInferenceTests.jl")
     end
+    @testset "Jump" begin
+        include("Forms/JumpInferenceTests.jl")
+    end
     @testset "Pullback" begin
         include("Forms/PullbackInferenceTests.jl")
     end

@@ -218,6 +218,12 @@ struct MappedGeometry{manifold_dim, image_dim, num_patches, G, Map} <:
     end
 end
 
+function get_factor_num_elements(
+    geometry::MappedGeometry{manifold_dim, image_dim, 1}
+) where {manifold_dim, image_dim}
+    return get_factor_num_elements(get_base_geometry(geometry))
+end
+
 # Get properties.
 function get_base_geometry(
     geometry::MappedGeometry{manifold_dim, image_dim, num_patches, G, Map}, patch_id::Int=1
