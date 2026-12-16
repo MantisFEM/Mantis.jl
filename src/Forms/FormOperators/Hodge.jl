@@ -107,142 +107,169 @@ function evaluate(
 end
 
 ############################################################################################
-#                                     Abstract method                                      #
-############################################################################################
-
-function _evaluate_hodge(
-    form::AbstractForm{manifold_dim, form_rank, expression_rank},
-    element_id::Int,
-    xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, form_rank, expression_rank}
-    return throw(MethodError(_evaluate_hodge, (form, element_id, xi)))
-end
-
-############################################################################################
 #                                       Combinations                                       #
 ############################################################################################
+
+# Single-component
 
 # 0-forms (manifold_dim)
 function _evaluate_hodge(
     form::AbstractForm{manifold_dim, 0, expression_rank},
     element_id::Int,
-    xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, expression_rank}
+    xi::Points.AbstractPoints{manifold_dim, T},
+) where {manifold_dim, expression_rank, T}
     _, sqrt_g = Geometry.metric(get_geometry(form), element_id, xi)
     form_eval, form_indices = evaluate(form, element_id, xi)
     # ⋆α₁⁰ = α₁⁰√det(gᵢⱼ) dξ₁∧…∧dξₙ.
-    for id in eachindex(IndexCartesian(), form_eval[1])
-        form_eval[1][id] *= sqrt_g[id[1]]
-    end
+    hodge_eval = [zeros(T, size(form_eval[1]))]
+    _add_weighted!(hodge_eval[1], form_eval[1], sqrt_g)
 
-    return form_eval, form_indices
+    return hodge_eval, form_indices
 end
 
 # n-forms (manifold_dim)
 function _evaluate_hodge(
     form::AbstractForm{manifold_dim, manifold_dim, expression_rank},
     element_id::Int,
-    xi::Points.AbstractPoints{manifold_dim},
-) where {manifold_dim, expression_rank}
+    xi::Points.AbstractPoints{manifold_dim, T},
+) where {manifold_dim, expression_rank, T}
     _, sqrt_g = Geometry.metric(get_geometry(form), element_id, xi)
     form_eval, form_indices = evaluate(form, element_id, xi)
     # ⋆α₁ⁿdξ₁∧…∧dξₙ = α₁ⁿ(√det(gᵢⱼ))⁻¹.
-    for id in eachindex(IndexCartesian(), form_eval[1])
-        form_eval[1][id] *= (1 / sqrt_g[id[1]])
+    inv_sqrt_g = Vector{T}(undef, length(sqrt_g))
+    for p in eachindex(inv_sqrt_g, sqrt_g)
+        inv_sqrt_g[p] = inv(sqrt_g[p])
     end
 
-    return form_eval, form_indices
-end
-
-# 1-forms (2 dimensions)
-function _evaluate_hodge(
-    form::AbstractForm{2, 1, expression_rank}, element_id::Int, xi::Points.AbstractPoints{2}
-) where {expression_rank}
-    inv_g, _, sqrt_g = Geometry.inv_metric(get_geometry(form), element_id, xi)
-    form_eval, form_indices = evaluate(form, element_id, xi)
-    # Because we restrict ourselves to expression with rank 0 or 1, we can
-    # extract the first set of indices (only set), for higher ranks, we need
-    # to change this
-    mat_size = (size(form_eval[1], 1), size(form_eval[1], 2))
-    hodge_eval = [zeros(mat_size) for _ in 1:2]
-    # ⋆(α₁¹dξ₁+α₂¹dξ₂) = [-(α₁¹g²¹+α₂¹g²²)dξ₁ + (α₁¹g¹¹+α₂¹g¹²)dξ₂]√det(gᵢⱼ).
-    for id in CartesianIndices(mat_size)
-        for component in 1:2
-            # First: -(α₁¹g²¹+α₂¹g²²)dξ₁
-            hodge_eval[1][id] += -form_eval[component][id] * inv_g[id[1]][2, component]
-            # Second: (α₁¹g¹¹+α₂¹g¹²)dξ₂
-            hodge_eval[2][id] += form_eval[component][id] * inv_g[id[1]][1, component]
-        end
-
-        hodge_eval[1][id] *= sqrt_g[id[1]]
-        hodge_eval[2][id] *= sqrt_g[id[1]]
-    end
+    hodge_eval = [zeros(T, size(form_eval[1]))]
+    _add_weighted!(hodge_eval[1], form_eval[1], inv_sqrt_g)
 
     return hodge_eval, form_indices
 end
 
-# 1-forms (3 dimensions)
-function _evaluate_hodge(
-    form::AbstractForm{3, 1, expression_rank}, element_id::Int, xi::Points.AbstractPoints{3}
-) where {expression_rank}
-    inv_g, _, sqrt_g = Geometry.inv_metric(get_geometry(form), element_id, xi)
-    form_eval, form_indices = evaluate(form, element_id, xi)
-    # Because we restrict ourselves to expression with rank 0 or 1, we can
-    # extract the first set of indices (only set), for higher ranks, we need
-    # to change this
-    mat_size = (size(form_eval[1], 1), size(form_eval[1], 2))
-    hodge_eval = [zeros(mat_size) for _ in 1:3]
-    # Compute the Hodge-⋆ following the analytical expression
-    # ⋆(α₁¹dξ₁+α₂¹dξ₂+α₃¹dξ₃) =
-    # [(α₁¹g¹¹+α₂¹g¹²+α₃¹g¹³)dξ₂∧dξ₃ + (α₁¹g²¹+α₂¹g²²+α₃¹g²³)dξ₃∧dξ₁
-    #     + (α₁¹g³¹+α₂¹g³²+α₃¹g³³)dξ₁∧dξ₂]√det(gᵢⱼ).
-    #
-    # First: (α₁¹g¹¹+α₂¹g¹²+α₃¹g¹³)dξ₂∧dξ₃  --> component 1
-    # Second: (α₁¹g²¹+α₂¹g²²+α₃¹g²³)dξ₃∧dξ₁ --> component 2
-    # Third: (α₁¹g³¹+α₂¹g³²+α₃¹g³³)dξ₁∧dξ₂  --> component 3
-    for id in CartesianIndices(mat_size)
-        for h_component in 1:3
-            for x_component in 1:3
-                hodge_eval[h_component][id] +=
-                    form_eval[x_component][id] * inv_g[id[1]][h_component, x_component]
-            end
+# Multi-component
 
-            hodge_eval[h_component][id] *= sqrt_g[id[1]]
-        end
-    end
+"""
+    _hodge_rows(::Val{manifold_dim}, ::Val{form_rank}) where {manifold_dim, form_rank}
 
-    return hodge_eval, form_indices
+Returns, for each component `i` of the Hodge-⋆ of a `form_rank`-form with multiple
+components, the row of the metric term `M` used by that component. Together with
+[`_hodge_signs`](@ref) and [`_hodge_metric_terms`](@ref), component `i` of ⋆α is
+
+`signs[i] * ∑ⱼ M[rows[i], j] αⱼ * s`.
+
+The supported combinations are 1-forms in 2D and 3D, and 2-forms in 3D:
+```
+⋆(α₁dξ₁ + α₂dξ₂) = [-(α₁g²¹ + α₂g²²)dξ₁ + (α₁g¹¹ + α₂g¹²)dξ₂]√det(gᵢⱼ)
+
+⋆(α₁dξ₁ + α₂dξ₂ + α₃dξ₃) =
+    [(α₁g¹¹ + α₂g¹² + α₃g¹³)dξ₂∧dξ₃ + (α₁g²¹ + α₂g²² + α₃g²³)dξ₃∧dξ₁
+     + (α₁g³¹ + α₂g³² + α₃g³³)dξ₁∧dξ₂]√det(gᵢⱼ)
+
+⋆(α₁dξ₂∧dξ₃ + α₂dξ₃∧dξ₁ + α₃dξ₁∧dξ₂) =
+    [(α₁g₁₁ + α₂g₁₂ + α₃g₁₃)dξ₁ + (α₁g₂₁ + α₂g₂₂ + α₃g₂₃)dξ₂
+     + (α₁g₃₁ + α₂g₃₂ + α₃g₃₃)dξ₃]/√det(gᵢⱼ)
+```
+The last one is the inverse of the 3D 1-form case. Other combinations throw an
+`ArgumentError`.
+
+# Returns
+- `::NTuple{binomial(manifold_dim, form_rank), Int}`: The row per component of ⋆α.
+"""
+_hodge_rows(::Val{manifold_dim}, ::Val{form_rank}) where {manifold_dim, form_rank} = throw(
+    ArgumentError(
+        LazyString(
+            "Combination manifold_dim=",
+            manifold_dim,
+            " and form_rank=",
+            form_rank,
+            " not supported",
+        ),
+    ),
+)
+
+"""
+    _hodge_signs(
+        ::Val{manifold_dim}, ::Val{form_rank}, T=Float64
+    ) where {manifold_dim, form_rank}
+
+Returns the sign of each component of the Hodge-⋆ of a `form_rank`-form with multiple
+components. See [`_hodge_rows`](@ref) for the details.
+
+# Returns
+- `::NTuple{binomial(manifold_dim, form_rank), T}`: The sign per component of ⋆α.
+"""
+function _hodge_signs end
+
+# 1-forms in 2D.
+_hodge_rows(::Val{2}, ::Val{1}) = (2, 1)
+_hodge_signs(::Val{2}, ::Val{1}, T=Float64) = (-one(T), one(T))
+# 1- and 2-forms in 3D.
+_hodge_rows(::Val{3}, ::Union{Val{1}, Val{2}}) = (1, 2, 3)
+_hodge_signs(::Val{3}, ::Union{Val{1}, Val{2}}, T=Float64) = (one(T), one(T), one(T))
+
+"""
+    _hodge_metric_terms(
+        geometry::Geometry.AbstractGeometry, ::Val{form_rank}, element_id, xi
+    ) where {form_rank}
+
+Returns the metric terms with which the components of a `form_rank`-form are combined into
+the components of its Hodge-⋆; see [`_hodge_rows`](@ref). These are
+- 1-forms (2D and 3D): `M = g⁻¹` and `s = √det(gᵢⱼ)`.
+- 2-forms in 3D: `M = g` and `s = 1/√det(gᵢⱼ)`.
+
+# Returns
+- `M::Vector{<:AbstractMatrix}`: The (inverse) metric tensor per evaluation point.
+- `s::AbstractVector`: The scaling per evaluation point.
+"""
+function _hodge_metric_terms(
+    geometry::Union{Geometry.AbstractGeometry{2}, Geometry.AbstractGeometry{3}},
+    ::Val{1},
+    element_id,
+    xi,
+)
+    inv_g, _, sqrt_g = Geometry.inv_metric(geometry, element_id, xi)
+
+    return inv_g, sqrt_g
 end
 
-# 2-forms (3 dimensions)
+function _hodge_metric_terms(
+    geometry::Geometry.AbstractGeometry{3}, ::Val{2}, element_id, xi
+)
+    g, sqrt_g = Geometry.metric(geometry, element_id, xi)
+
+    return g, 1 ./ sqrt_g
+end
+
 function _evaluate_hodge(
-    form::AbstractForm{3, 2, expression_rank}, element_id::Int, xi::Points.AbstractPoints{3}
-) where {expression_rank}
-    # The Hodge-⋆ of a 2-form in 3D is the inverse of the Hodge-⋆ of a 1-form in 3D
-    # Therefore we can use the metric tensor instead of the inverse metric tensor
-    # and use the same expression as for the Hodge-⋆ of 1-forms but now using the
-    # metric tensor instead of the inverse of the metric tensor.
-    g, sqrt_g = Geometry.metric(get_geometry(form), element_id, xi)
+    form::AbstractForm{manifold_dim, form_rank, expression_rank},
+    element_id::Int,
+    xi::Points.AbstractPoints{manifold_dim, T},
+) where {manifold_dim, form_rank, expression_rank, T}
     form_eval, form_indices = evaluate(form, element_id, xi)
-    mat_size = (size(form_eval[1], 1), size(form_eval[1], 2))
-    hodge_eval = [zeros(mat_size) for _ in 1:3]
+    geometry = get_geometry(form)
+    rows = _hodge_rows(Val(manifold_dim), Val(form_rank))
+    signs = _hodge_signs(Val(manifold_dim), Val(form_rank), T)
+    component_term, scaling_term = _hodge_metric_terms(
+        geometry, Val(form_rank), element_id, xi
+    )
+    num_components = get_num_components(Val(manifold_dim), Val(form_rank))
+    num_points = get_num_points(xi)
+    static_rows = StaticArrays.SVector(rows)
+    static_signs = StaticArrays.SVector(signs)
+    # One pass over the points; `weights[:, cd, cs]` is the weight of source component
+    # `cs` in destination component `cd` of ★α, i.e. `signs[cd] * M[rows[cd], cs] * s`. 
+    # This makes walking the points contiguous.
+    weights = _point_weights(num_points, num_components, num_components, T) do p
+        return scaling_term[p] * (static_signs .* component_term[p][static_rows, :])
+    end
 
-    # Compute the Hodge-⋆ following the analytical expression
-    # ⋆(α₁dξ²∧dξ³+α₂dξ³∧dξ¹+α₃dξ¹∧dξ²) =
-    # [(α₁g₁₁+α₂¹g₁₂+α₃¹g₁₃)dξ₁ + (α₁g₂₁+α₂g₂₂+α₃g₂₃)dξ₂ + (α₁g₃₁+α₂g₃₂+α₃g₃₃)dξ₃]/√det(gᵢⱼ).
-    #
-    # First: (α₁g₁₁+α₂¹g₁₂+α₃¹g₁₃)dξ₁  --> component 1
-    # Second: (α₁g₂₁+α₂g₂₂+α₃g₂₃)dξ₂   --> component 2
-    # Third: (α₁g₃₁+α₂g₃₂+α₃g₃₃)dξ₃    --> component 3
-    for id in CartesianIndices(mat_size)
-        for h_component in 1:3
-            for x_component in 1:3
-                hodge_eval[h_component][id] +=
-                    form_eval[x_component][id] * g[id[1]][h_component, x_component]
-            end
-
-            hodge_eval[h_component][id] /= sqrt_g[id[1]]
-        end
+    hodge_eval = [
+        _allocate_component_matrix(num_points, form_indices, Val(expression_rank), T) for
+        _ in 1:num_components
+    ]
+    for cs in axes(weights, 3), cd in axes(weights, 2)
+        _add_weighted!(hodge_eval[cd], form_eval[cs], view(weights, :, cd, cs))
     end
 
     return hodge_eval, form_indices

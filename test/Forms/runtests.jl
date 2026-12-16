@@ -13,5 +13,11 @@ end
 @testset "ConstantFormSpaces" verbose = true begin
     include("ConstantFormSpaceTests.jl")
 end
+@testset "ComponentMixing" verbose = true begin
+    include("ComponentMixingTests.jl")
+end
+@testset "FormsHelpers" verbose = true begin
+    include("FormsHelpersTests.jl")
+end
 
 end
