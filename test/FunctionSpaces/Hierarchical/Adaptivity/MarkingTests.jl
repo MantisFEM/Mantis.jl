@@ -112,7 +112,7 @@ end
     @testset "IdentityMarking" verbose = true begin
         marking = SupportMarking(space, errors, IdentityMarking())
         expected = Dict(1 => [1, 2], 2 => [1, 2, 3], 3 => [2, 3, 4], 4 => [3, 4])
-        @test @expected expected marking issetequal
+        @test @expected expected marking op = issetequal
         @test issetequal(marking([1, 4]), 1:4)
     end
 
@@ -120,7 +120,7 @@ end
         # Only element 1 is marked by the element marking.
         marking = SupportMarking(space, errors, MaximumMarking(errors, 1.0))
         expected = Dict(1 => [1, 2], 2 => Int[], 3 => Int[], 4 => Int[])
-        @test @expected expected marking issetequal
+        @test @expected expected marking op = issetequal
         @test issetequal(marking(1:4), [1, 2])
     end
 end
@@ -137,7 +137,7 @@ end
     @testset "1D" verbose = true begin
         marking = QBoxMarking(space_1d, (2,), IdentityMarking())
         expected = Dict(1 => [1, 2], 2 => [1, 2], 3 => [3, 4], 4 => [3, 4])
-        @test @expected expected marking issetequal
+        @test @expected expected marking op = issetequal
         @test marking([1, 4]) == 1:4
     end
 
@@ -166,7 +166,7 @@ end
             7 => [3, 4, 7, 8],
             8 => [3, 4, 7, 8],
         )
-        @test @expected expected marking issetequal
+        @test @expected expected marking op = issetequal
 
         # Heterogenous q-box size
         marking = QBoxMarking(space, (4, 1), IdentityMarking())
@@ -191,7 +191,7 @@ end
             7 => [3, 4, 7, 8],
             8 => [3, 4, 7, 8],
         )
-        @test @expected expected marking issetequal
+        @test @expected expected marking op = issetequal
 
         # Heterogenous q-box size
         marking = QBoxMarking(space, (4, 1), IdentityMarking())
@@ -206,7 +206,7 @@ end
         # Only element 1 is marked by the element marking.
         marking = QBoxMarking(space_1d, (2,), MaximumMarking(errors, 1.0))
         expected = Dict(1 => [1, 2], 2 => Int[], 3 => Int[], 4 => Int[])
-        @test @expected expected marking issetequal
+        @test @expected expected marking op = issetequal
         @test marking(1:4) == [1, 2]
     end
 
@@ -262,7 +262,7 @@ end
                 7 => [7, 8],
                 8 => [7, 8],
             )
-            @test @expected expected marking issetequal
+            @test @expected expected marking op = issetequal
 
             # The number of elements is not a multiple of the qbox size on every level.
             @test_throws ArgumentError QBoxMarking(space, (3,), IdentityMarking())

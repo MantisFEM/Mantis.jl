@@ -81,7 +81,7 @@ end
 function test_hb(
     space::FunctionSpaces.AbstractFESpace{manifold_dim, 1}, expected
 ) where {manifold_dim}
-    @test @expected expected.coeffs e -> get_extraction_coefficients(space, e) isapprox
+    @test @expected expected.coeffs e -> get_extraction_coefficients(space, e) op = isapprox
     @test @expected expected.basis e -> get_basis_indices(space, e)
     @test @expected expected.support b -> get_support(space, b)
 
@@ -92,7 +92,8 @@ function test_hb(
     space::FunctionSpaces.AbstractFESpace{manifold_dim, num_components}, expected
 ) where {manifold_dim, num_components}
     for c in 1:num_components
-        @test @expected expected.coeffs[c] e -> get_extraction_coefficients(space, e, c) isapprox
+        @test @expected expected.coeffs[c] e -> get_extraction_coefficients(space, e, c) op =
+            isapprox
         @test @expected expected.basis_comp[c] e -> get_basis_indices(space, e, c)
     end
 
@@ -105,7 +106,7 @@ end
 function test_thb(
     space::FunctionSpaces.AbstractFESpace{manifold_dim, 1}, expected
 ) where {manifold_dim}
-    @test @expected expected.coeffs e -> get_extraction_coefficients(space, e) isapprox
+    @test @expected expected.coeffs e -> get_extraction_coefficients(space, e) op = isapprox
     @test @expected expected.basis e -> get_basis_indices(space, e)
     @test @expected expected.support b -> get_support(space, b)
     @test @expected partition_of_unity_dict(space) e -> partition_of_unity(space, e)
@@ -117,7 +118,8 @@ function test_thb(
     space::FunctionSpaces.AbstractFESpace{manifold_dim, num_components}, expected
 ) where {manifold_dim, num_components}
     for c in 1:num_components
-        @test @expected expected.coeffs[c] e -> get_extraction_coefficients(space, e, c) isapprox
+        @test @expected expected.coeffs[c] e -> get_extraction_coefficients(space, e, c) op =
+            isapprox
         @test @expected expected.basis[c] e -> get_basis_indices(space, e, c)
     end
 
