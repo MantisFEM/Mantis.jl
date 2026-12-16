@@ -210,9 +210,7 @@ function scaling_matrix_uniform(
     return SparseArrays.blockdiag(component_matrices...)
 end
 
-function scaling_matrix_uniform(
-    parent::S, child::S; tol=1e-14
-) where {S <: Union{PolarSplineSpace, GTBSplineSpace}}
+function scaling_matrix_uniform(parent::S, child::S; tol=1e-14) where {S <: GTBSplineSpace}
     patch_scal_mat = map(
         scaling_matrix_uniform, get_patch_spaces(parent), get_patch_spaces(child)
     )
@@ -222,6 +220,24 @@ function scaling_matrix_uniform(
 
     return _approximate_scaling_matrix(
         child_global_extraction, discontinuous_scal_mat, parent_global_extraction; tol=tol
+    )
+end
+
+function scaling_matrix_uniform(
+    parent::PolarSplineSpace, child::PolarSplineSpace; tol=1e-14
+)
+    # The scaling of the (stacked) tensor-product spaces of the components.
+    tp_scaling_matrices = map(
+        scaling_matrix_uniform,
+        get_tensor_product_spaces(parent),
+        get_tensor_product_spaces(child),
+    )
+
+    return _approximate_scaling_matrix(
+        assemble_global_extraction_matrix(child),
+        SparseArrays.blockdiag(map(SparseArrays.sparse, tp_scaling_matrices)...),
+        assemble_global_extraction_matrix(parent);
+        tol=tol,
     )
 end
 

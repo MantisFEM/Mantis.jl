@@ -28,6 +28,8 @@ regularity conditions. Periodic spaces are a special case of GTBSplines for
     interfaces.
 - `ArgumentError`: If the minimal polynomial degree of any pair of adjacent spaces is less
     than the corresponding regularity condition.
+- `ArgumentError`: If the space is periodic (`regularity[end] > -1`) but has too few basis
+    functions to impose that regularity at the periodic interface.
 """
 struct GTBSplineSpace{num_patches, T, G, GP, TE, TI} <: AbstractFESpace{1, 1, num_patches}
     patch_spaces::T
@@ -38,7 +40,7 @@ struct GTBSplineSpace{num_patches, T, G, GP, TE, TI} <: AbstractFESpace{1, 1, nu
     regularity::Vector{Int}
     num_dofs_left::Int
     num_dofs_right::Int
-    gtb_spline_to_b_spline_map::Vector{AbstractVector{Int}}
+    gtb_spline_to_b_spline_map::Vector{Vector{Int}}
 
     function GTBSplineSpace(
         patch_spaces::T,
@@ -215,7 +217,7 @@ end
 
 get_patch_spaces(space::GTBSplineSpace) = space.patch_spaces
 function get_max_local_dim(space::GTBSplineSpace)
-    return maximum(get_max_local_dim.(get_patch_spaces(space)))
+    return max(map(get_max_local_dim, get_patch_spaces(space))...)
 end
 
 function get_derivative_space(space::GTBSplineSpace{num_patches}) where {num_patches}
@@ -234,23 +236,19 @@ function get_derivative_space(space::GTBSplineSpace{num_patches}) where {num_pat
 end
 
 function get_support(space::GTBSplineSpace, basis_id::Int)
-    # get the B-splines that form this GTB-spline
-    bspline_ids = space.gtb_spline_to_b_spline_map[basis_id]
-    # Number of local basis functions
-    num_local_basis = get_num_local_basis_per_patch(space)
-    num_local_basis_offset = cumsum([0; num_local_basis...])
-
-    # find the supports of B-splines
-    function _get_bspline_support(basis_id::Int)
-        patch_id = findlast(c -> c < basis_id, num_local_basis_offset)
-        basis_id -= num_local_basis_offset[patch_id]
-        return get_global_element_id.(
-            Ref(space),
-            Ref(patch_id),
-            get_support(get_patch_spaces(space)[patch_id], basis_id),
-        )
+    # Offsets of the B-splines of each patch in the stacked B-spline numbering
+    num_local_basis_offset = cumsum((0, get_num_local_basis_per_patch(space)...))
+    # Union of the supports of the B-splines that form this GTB-spline
+    support = Int[]
+    for bspline_id in space.gtb_spline_to_b_spline_map[basis_id]
+        patch_id = findlast(<(bspline_id), num_local_basis_offset)::Int
+        local_basis_id = bspline_id - num_local_basis_offset[patch_id]
+        for element_id in get_support(get_patch_spaces(space)[patch_id], local_basis_id)
+            push!(support, get_global_element_id(space, patch_id, element_id))
+        end
     end
-    return union!(_get_bspline_support.(bspline_ids)...)
+
+    return unique!(support)
 end
 
 function assemble_global_extraction_matrix(
@@ -288,6 +286,15 @@ end
 get_constructor_num_dofs_left(space::GTBSplineSpace) = space.num_dofs_left
 get_constructor_num_dofs_right(space::GTBSplineSpace) = space.num_dofs_right
 get_patch_interface_regularities(space::GTBSplineSpace) = space.regularity
+
+"""
+    is_periodic(space::GTBSplineSpace)
+
+Returns whether `space` is periodic, i.e. whether it imposes smoothness at the interface
+between its last and first patches (`regularity[end] > -1`). The constructor ensures that
+this smoothness is actually imposed; see [`GTBSplineSpace`](@ref).
+"""
+is_periodic(space::GTBSplineSpace) = last(get_patch_interface_regularities(space)) > -1
 
 function get_basis_integrals(
     space::GTBSplineSpace{num_patches}, element_id::Int
