@@ -164,22 +164,25 @@ function test_nested_mixed_wedge(complex, q_rule)
     without_hodge = ∫(ϵ¹ ∧ (ε⁰ ∧ ϵⁿ⁻¹), q_rule)
     # The other linearization: the 0-form is the basis and the 1-form the field.
     other_linearization = ∫(ϵ¹ ∧ ★(ϵ⁰ ∧ ★(εⁿ⁻¹)), q_rule)
-    for element_id in 1:Quadrature.get_num_base_elements(q_rule)
-        with_hodge_eval, with_hodge_indices = Forms.evaluate(with_hodge, element_id)
-        without_hodge_eval, without_hodge_indices = Forms.evaluate(
-            without_hodge, element_id
-        )
-        @test all(
-            isapprox.(
-                with_hodge_eval, ((-1)^(n_manifold - 1)) .* without_hodge_eval; atol=1e-12
-            ),
-        )
-        @test with_hodge_indices == without_hodge_indices
-        @test length(with_hodge_indices) == 2
 
-        other_eval, other_indices = Forms.evaluate(other_linearization, element_id)
-        @test size(other_eval) == (length(other_indices[1]), length(other_indices[2]))
-    end
+    @compare 1:Quadrature.get_num_base_elements(q_rule) (
+        element_id -> Forms.evaluate(with_hodge, element_id)[1] .* ((-1)^(n_manifold - 1))
+    ) (element_id -> Forms.evaluate(without_hodge, element_id)[1]) op =
+        (reference, value) -> all(isapprox.(value, reference; atol=1e-12))
+    @compare 1:Quadrature.get_num_base_elements(q_rule) (
+        element_id -> Forms.evaluate(with_hodge, element_id)[2]
+    ) (element_id -> Forms.evaluate(without_hodge, element_id)[2])
+    @compare 1:Quadrature.get_num_base_elements(q_rule) (element_id -> 2) (
+        element_id -> length(Forms.evaluate(without_hodge, element_id)[2])
+    )
+    @compare 1:Quadrature.get_num_base_elements(q_rule) (
+        element_id -> size(Forms.evaluate(other_linearization, element_id)[1])
+    ) (
+        element_id -> (
+            indices=Forms.evaluate(other_linearization, element_id)[2];
+            (length(indices[1]), length(indices[2]))
+        )
+    )
 
     return nothing
 end
