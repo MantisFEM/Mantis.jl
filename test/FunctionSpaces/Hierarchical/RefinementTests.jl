@@ -9,10 +9,10 @@ const ref_p1(s) = FunctionSpaces.refinement_degree(s, 1)
 const ref_h2(s) = FunctionSpaces.refinement_uniform(s, 2)
 
 @testset "Uniform" verbose = true begin
-    struct NewSpace{manifold_dim, num_components, num_patches} <:
-           FunctionSpaces.AbstractFESpace{manifold_dim, num_components, num_patches} end
+    struct NewSpace{manifold_dim, num_components} <:
+           FunctionSpaces.AbstractFESpace{manifold_dim, num_components} end
 
-    @test_throws MethodError FunctionSpaces.refinement_uniform(NewSpace{1, 1, 1}, (1,))
+    @test_throws MethodError FunctionSpaces.refinement_uniform(NewSpace{1, 1}, (1,))
 
     @testset "KnotVector" verbose = true begin
         cart_1d = Geometry.create_cartesian_box((0.0,), (1.0,), (2,))
@@ -79,7 +79,7 @@ const ref_h2(s) = FunctionSpaces.refinement_uniform(s, 2)
 end
 
 @testset "Degree-Elevation" verbose = true begin
-    @test_throws MethodError FunctionSpaces.refinement_degree(NewSpace{1, 1, 1}, 1)
+    @test_throws MethodError FunctionSpaces.refinement_degree(NewSpace{1, 1}, 1)
 
     @testset "KnotVector" verbose = true begin
         cart_1d = Geometry.create_cartesian_box((0.0,), (1.0,), (2,))

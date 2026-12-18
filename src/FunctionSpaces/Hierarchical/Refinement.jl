@@ -96,9 +96,8 @@ function _refinement_uniform_tensor_product(
     return TensorProductSpace(child_factors, geometry, parametric_geometry)
 end
 
-function refinement_uniform(
-    parent::GTBSplineSpace{num_patches}, num_subdivisions::Int
-) where {num_patches}
+function refinement_uniform(parent::GTBSplineSpace, num_subdivisions::Int)
+    num_patches = get_num_patches(parent)
     child_patch_spaces = map(
         refinement_uniform,
         get_patch_spaces(parent),

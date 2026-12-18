@@ -53,7 +53,7 @@ const SelectionStandard = FunctionSpaces.SelectionStandard
                 hgeo, element_id
             )
             vertices = Geometry.get_element_vertices(hgeo, element_id)[1]
-            x = Geometry.affine_map.(points, vertices[2] - vertices[1], vertices[1])
+            x = points .* (vertices[2] - vertices[1]) .+ vertices[1]
             ids = ((element_id - 1) * nxi + 1):(element_id * nxi)
             for degree in eachindex(x_to_degree)
                 x_to_degree[degree][ids] .= x .^ (degree - 1)

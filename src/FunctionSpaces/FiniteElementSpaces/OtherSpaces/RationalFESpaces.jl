@@ -1,6 +1,6 @@
 
 """
-    RationalFESpace{manifold_dim, F} <: AbstractFESpace{manifold_dim, 1, 1}
+    RationalFESpace{manifold_dim, F} <: AbstractFESpace{manifold_dim, 1}
 
 A rational finite element space obtained by dividing all elements of a given function space
 by a fixed element from the same function space. The latter is defined with the help of
@@ -11,13 +11,13 @@ specified weights.
 - `weights::Vector{Float64}`: The weights associated with the basis functions of the
     function space.
 """
-struct RationalFESpace{manifold_dim, F} <: AbstractFESpace{manifold_dim, 1, 1}
+struct RationalFESpace{manifold_dim, F} <: AbstractFESpace{manifold_dim, 1}
     function_space::F
     weights::Vector{Float64}
 
     function RationalFESpace(
         function_space::F, weights::Vector{Float64}
-    ) where {manifold_dim, F <: AbstractFESpace{manifold_dim, 1, 1}}
+    ) where {manifold_dim, F <: AbstractFESpace{manifold_dim, 1}}
         if get_num_basis(function_space) != length(weights)
             error("Dimension mismatch")
         end
@@ -84,31 +84,38 @@ function get_dof_partition(space::RationalFESpace)
 end
 
 function evaluate(
-    space::RationalFESpace{manifold_dim, F},
+    space::RationalFESpace{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
     nderivatives::Int,
-) where {manifold_dim, F <: AbstractFESpace{manifold_dim, 1, 1}}
+) where {manifold_dim}
     # Evaluate the basis functions and their derivatives for the underlying function space
     homog_basis = evaluate(space.function_space, element_id, xi, nderivatives)
     basis_indices = get_basis_indices(space.function_space, element_id)
     n_eval = Points.get_num_points(xi)
 
-    # Compute the rational basis functions and their derivatives
-    for j in 0:nderivatives
-        if j == 0
-            # Compute the weight
-            temp =
-                homog_basis[1][1][1] * LinearAlgebra.Diagonal(space.weights[basis_indices])
-            weight = reshape(sum(temp; dims=2), n_eval)
-            # Rationalize with the weights
-            homog_basis[1][1][1] .= LinearAlgebra.Diagonal(weight) \ temp
-        elseif j == 1
+    if nderivatives > 1
+        error(
+            LazyString(
+                "Only derivatives of rational spaces up to order 1 have been ",
+                "implemented. You asked for derivatives up to order ",
+                nderivatives,
+                ".",
+            ),
+        )
+    end
+
+    for j in nderivatives:-1:0
+        # First compute the derivatives, then the values. This is needed because
+        # `homog_basis` is overwritten, and the values are needed for the derivative.
+        if j == 1
             der_keys = integer_sums(j, Val(manifold_dim))
             for key in der_keys
                 # Get the location where the derivative is stored
                 der_idx = get_derivative_idx(key)
                 # Compute the weight and its derivative
+                # suggestion(non-blocking): these computations do not depend on the
+                # derivative key and should be hoisted out of the loops.
                 temp =
                     homog_basis[1][1][1] *
                     LinearAlgebra.Diagonal(space.weights[basis_indices])
@@ -122,8 +129,13 @@ function evaluate(
                     LinearAlgebra.Diagonal(weight) \ dtemp -
                     LinearAlgebra.Diagonal(dweight ./ weight .^ 2) * temp
             end
-        elseif j > 1
-            error("Derivatives of rational spaces of order $j not implemented")
+        elseif j == 0
+            # Compute the weight
+            temp =
+                homog_basis[1][1][1] * LinearAlgebra.Diagonal(space.weights[basis_indices])
+            weight = reshape(sum(temp; dims=2), n_eval)
+            # Rationalize with the weights
+            homog_basis[1][1][1] .= LinearAlgebra.Diagonal(weight) \ temp
         end
     end
 
@@ -135,11 +147,11 @@ function get_max_local_dim(space::RationalFESpace)
 end
 
 function get_local_basis(
-    space::RationalFESpace{manifold_dim, F},
+    space::RationalFESpace{manifold_dim},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
     nderivatives::Int,
-) where {manifold_dim, F <: AbstractFESpace{manifold_dim, 1, 1}}
+) where {manifold_dim}
     return evaluate(space, element_id, xi, nderivatives)
 end
 

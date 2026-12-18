@@ -1,0 +1,9 @@
+[deps]
+AbstractTrees = "1520ce14-60c1-5f80-bbc7-55ef81b5835c"
+Mantis = "45fd81cf-4570-4cb4-b51d-06adeaefc15d"
+ProfileView = "c46f51b8-102a-5cf2-8d2c-8597cb0e0da7"
+SnoopCompile = "aa65fe97-06da-5843-b5b1-d5d13cad87d2"
+SnoopCompileCore = "e2b509da-e806-4183-be48-004708413034"
+
+[sources]
+Mantis = {path = ".."}

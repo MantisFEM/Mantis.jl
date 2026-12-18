@@ -485,8 +485,8 @@ function scaling_matrix_approximate(
 end
 
 function scaling_matrix_approximate(
-    parent::TensorProductSpace{manifold_dim, 1, num_spaces},
-    child::TensorProductSpace{manifold_dim, 1, num_spaces},
+    parent::TensorProductSpace{manifold_dim, num_spaces},
+    child::TensorProductSpace{manifold_dim, num_spaces},
     element_scaling_matrices::NTuple{num_spaces, AbstractMatrix{T}};
     tol=1e-14,
 ) where {manifold_dim, num_spaces, T <: Real}
