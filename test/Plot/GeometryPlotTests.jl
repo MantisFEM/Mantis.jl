@@ -163,15 +163,17 @@ top_sum_space = FunctionSpaces.DirectSumSpace((TP_θrϕ,))
 zero_form_space = Forms.FormSpace(0, zero_sum_space, "ν")
 one_form_space = Forms.FormSpace(1, one_sum_space, "η")
 top_form_space = Forms.FormSpace(3, top_sum_space, "σ")
-α⁰ = Forms.FormField(zero_form_space)
-ξ¹ = Forms.FormField(one_form_space)
-β³ = Forms.FormField(top_form_space)
+α⁰ = Forms.FormPullback(Forms.FormField(zero_form_space), Forms.Canonical)
+ξ¹ = Forms.FormPullback(Forms.FormField(one_form_space), Forms.Canonical)
+β³ = Forms.FormPullback(Forms.FormField(top_form_space), Forms.Canonical)
 
 num_basis = FunctionSpaces.get_num_basis(TP_θrϕ)
 
-α⁰.coefficients .= collect(range(0, 3, num_basis))
-ξ¹.coefficients .= vcat(ones(num_basis), collect(range(0, 3, num_basis)), zeros(num_basis))
-β³.coefficients .= collect(range(0, 3, num_basis))
+α⁰.form.coefficients .= collect(range(0, 3, num_basis))
+ξ¹.form.coefficients .= vcat(
+    ones(num_basis), collect(range(0, 3, num_basis)), zeros(num_basis)
+)
+β³.form.coefficients .= collect(range(0, 3, num_basis))
 
 # Generate the plot
 output_filename = "fem_geometry_toroidal_annulus_and_forms_test"

@@ -63,7 +63,7 @@ field is defined in physical coordinates. See [`Sharp`](@ref) and
     [`Sharp`](@ref).
 """
 function evaluate_sharp_pushforward(
-    form::AbstractForm{manifold_dim, 1, 0},
+    form::AbstractForm{manifold_dim, 1, 0, Canonical},
     element_id::Int,
     xi::Points.AbstractPoints{manifold_dim},
 ) where {manifold_dim}
@@ -75,4 +75,12 @@ function evaluate_sharp_pushforward(
     evaluated_pushforward = evaluate_pushforward(sharp_eval, jacobian, manifold_dim)
 
     return evaluated_pushforward, sharp_indices
+end
+
+function evaluate_sharp_pushforward(
+    form::AbstractForm{manifold_dim, 1, 0, Physical},
+    element_id::Int,
+    xi::Points.AbstractPoints{manifold_dim},
+) where {manifold_dim}
+    return evaluate(form, element_id, xi)
 end

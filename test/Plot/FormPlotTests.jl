@@ -18,9 +18,18 @@ zero_form_space, one_form_space, top_form_space = Mantis.Forms.create_tensor_pro
 )
 
 # Generate the form expressions
-α⁰ = Forms.FormField(zero_form_space, rand(Forms.get_num_basis(zero_form_space)), "α")
-ξ¹ = Forms.FormField(one_form_space, rand(Forms.get_num_basis(one_form_space)), "ξ")
-β² = Forms.FormField(top_form_space, rand(Forms.get_num_basis(top_form_space)), "β")
+α⁰ = Forms.FormPullback(
+    Forms.FormField(zero_form_space, rand(Forms.get_num_basis(zero_form_space)), "α"),
+    Forms.Canonical,
+)
+ξ¹ = Forms.FormPullback(
+    Forms.FormField(one_form_space, rand(Forms.get_num_basis(one_form_space)), "ξ"),
+    Forms.Canonical,
+)
+β² = Forms.FormPullback(
+    Forms.FormField(top_form_space, rand(Forms.get_num_basis(top_form_space)), "β"),
+    Forms.Canonical,
+)
 
 num_basis = Mantis.Forms.get_num_basis(zero_form_space)
 

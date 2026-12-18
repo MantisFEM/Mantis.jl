@@ -6,6 +6,8 @@
     Sharp{manifold_dim, F}
 
 Represents the sharp operator, which converts a differential 1-form into a vector field.
+The input form should have the [`Canonical`](@ref) domain as source location. If not, the
+`Sharp` will apply a [`FormPullback`](@ref) to the canonical domain to correct this.
 
 # Constructors
 - `Sharp(form::F)`: General constructor.
@@ -20,7 +22,7 @@ julia> By = FunctionSpaces.create_bspline_space((0.0, 0.0), (1.0, 1.0), (2, 2), 
 
 julia> B = FunctionSpaces.DirectSumSpace((Bx, By)); # A FunctionSpace with 2 components.
 
-julia> Λ¹ₕ = Forms.FormSpace(1, B, "1-form");  # 1-form space with B as basis.
+julia> Λ¹ₕ = Forms.FormPullback(Forms.FormSpace(1, B, "1-form"), Forms.Canonical);  # 1-form space with B as basis.
 
 julia> β¹ₕ = Forms.FormField(Λ¹ₕ);
 
@@ -41,7 +43,9 @@ true
 struct Sharp{manifold_dim, F}
     form::F
 
-    function Sharp(form::F) where {manifold_dim, F <: AbstractForm{manifold_dim, 1, 0}}
+    function Sharp(
+        form::F
+    ) where {manifold_dim, F <: AbstractForm{manifold_dim, 1, 0, Canonical}}
         if manifold_dim < 2
             throw(
                 ArgumentError(
@@ -52,6 +56,10 @@ struct Sharp{manifold_dim, F}
         end
 
         return new{manifold_dim, F}(form)
+    end
+
+    function Sharp(form::AbstractForm{manifold_dim, 1, 0}) where {manifold_dim}
+        return Sharp(Forms.FormPullback(form, Forms.Canonical))
     end
 end
 
