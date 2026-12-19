@@ -135,3 +135,44 @@ end
 # ```@raw html
 # <video autoplay loop muted playsinline controls src="./lorenz_attractor.mp4" />
 # ```
+
+# ## [Changing the time integration scheme](@id LorenzChangingScheme)
+# Above, we described the ODE with `define_implicit_ode`, which takes both a function that
+# solves the stage equation and the function `g` itself. The scheme we used, `DIRK3`, is
+# *diagonally* implicit: each stage requires the solution of a stage equation
+# ```math
+# \mathbf{Y} - h\,\mathbf{g}(\mathbf{Y}) = \mathbf{x}
+# ```
+# for one stage value ``\mathbf{Y}`` at a time, which is exactly what `newton_rhapson`
+# does. For such schemes, `TimeIntegrators` only needs `g` itself when the stage equation
+# does not provide it, i.e. for schemes with a zero on the diagonal of their Butcher
+# tableau and during the start-up of multi-step schemes (see the
+# [TimeIntegrators](@ref TIRKexample) documentation). So we can describe the ODE with
+# `define_diagonally_implicit_ode`, giving only the stage-equation solver.
+const ode_diagonally_implicit = TimeIntegrators.define_diagonally_implicit_ode(
+    (output, x, h, t) -> newton_rhapson(output, x, h, g, J, t)
+)
+# The description of the ODE contains no information about the scheme, so the same
+# `ode_diagonally_implicit` can be used with any diagonally implicit scheme that has no
+# zeros on its diagonal. We integrate up to ``t = 1`` with three of them: the implicit
+# midpoint rule (second order), `DIRK3` (third order), and `DIRK4` (fourth order). Only the
+# scheme passed to `initialise_scheme` changes.
+const t_end = 1.0
+for method in
+    (TimeIntegrators.IMPLICIT_MIDPOINT, TimeIntegrators.DIRK3, TimeIntegrators.DIRK4)
+    solution = TimeIntegrators.initialise_scheme(y₀, method)
+    for step in 1:round(Int, t_end / dt)
+        TimeIntegrators.time_integrate!(
+            solution, ode_diagonally_implicit, (step - 1) * dt, dt
+        )
+    end
+    y_end = TimeIntegrators.get_solution(solution)[:, 1]
+    @printf(
+        "order %d: y(%.1f) = [%9.5f, %9.5f, %9.5f]\n",
+        TimeIntegrators.get_order(method),
+        t_end,
+        y_end...
+    )
+end
+# The three schemes, used with the same description of the ODE, give the same solution to
+# within a few hundredths.
