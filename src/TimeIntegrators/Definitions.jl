@@ -67,8 +67,11 @@ that at least `EE` or `IS` must be a function.
     the function that evaluates ``F = f(y, t)``. See the manual section on
     [TimeIntegrators](@ref) for the terminology. **This function must have the following
     inputs: (output, yn, t). It must also overwrite the output argument.** The output
-    argument will be a vector-like object of length N (the number of variables), as will
-    yn. The argument t will be a number indicating the current time.
+    argument will be a vector-like object of length N (the number of variables). The
+    argument yn will be a vector-like object of length N, except during the start-up of
+    multi-step schemes, where it is the solution matrix of the start-up scheme, which for
+    interface consistency is passed as a matrix of size (N, 1). The argument t will be a
+    number indicating the current time.
 - `implicitSolve!::IS`: A function that solves the implicit part of the ODE, that is, the
     function that solves the equation
     ``\\mathbf{Y} - h \\mathbf{g}(\\mathbf{Y}) = \\mathbf{x}``, with
@@ -86,8 +89,11 @@ that at least `EE` or `IS` must be a function.
     the function that evaluates ``G = g(y, t)``. See the manual section on
     [TimeIntegrators](@ref) for the terminology. **This function must have the following
     inputs: (output, yn, t). It must also overwrite the output argument.** The output
-    argument will be a vector-like object of length N (the number of variables), as will
-    yn, and t will be a number indicating the current time.
+    argument will be a vector-like object of length N (the number of variables). The
+    argument yn will be a vector-like object of length N, except during the start-up of
+    multi-step schemes, where it is the solution matrix of the start-up scheme, which for
+    interface consistency is passed as a matrix of size (N, 1). The argument t will be a
+    number indicating the current time.
 
 # Type parameters
 - `EE`: `typeof(explicitEvaluate!)` if initialised, `Nothing` otherwise.
