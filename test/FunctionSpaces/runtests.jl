@@ -14,4 +14,8 @@ end
     include("Hierarchical/runtests.jl")
 end
 
+@testset verbose = true "FunctionSpaceHelpers" begin
+    include("FunctionSpaceHelpersTests.jl")
+end
+
 end
