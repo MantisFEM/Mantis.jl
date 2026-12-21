@@ -44,6 +44,7 @@ export FormSpace
 export FormPullback, ComponentWisePullback, Canonical, Parametric, Physical
 export CoDifferential, dstar, δ
 export ExteriorDerivative, d
+export PartialDerivative, ∂
 export ★, Hodge
 export Integral, ∫, get_quadrature_rule
 export evaluate_pushforward, evaluate_sharp_pushforward
