@@ -14,6 +14,9 @@ end
 @testset "Hodge" verbose = true begin
     include("HodgeTests.jl")
 end
+@testset "PartialDerivative" verbose = true begin
+    include("PartialDerivativeTests.jl")
+end
 @testset "Wedge" verbose = true begin
     include("WedgeTests.jl")
 end
