@@ -383,7 +383,7 @@ function jacobian(
     Jp = Ref(zero(MMatrix{image_dim, manifold_dim, Float64, image_dim * manifold_dim}))
     geo_id = Ref(1)
     for point in eachindex(J)
-        jacs_per_point = map(getindex, factor_jacobians, ntuple(i -> i, num_geometries))
+        jacs_per_point = map(J -> J[point], factor_jacobians)
         foreach(jacs_per_point) do jac_i
             factor_manifold_range =
                 factor_manifold_indices[geo_id[]][1]:factor_manifold_indices[geo_id[]][end]
@@ -400,10 +400,10 @@ function jacobian(
 end
 
 function hessian(
-    geometry::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries},
+    geometry::TensorProductGeometry{manifold_dim, image_dim},
     element_id::Int,
     xi::Points.TensorProductPoints{manifold_dim},
-) where {manifold_dim, image_dim, num_patches, num_geometries}
+) where {manifold_dim, image_dim}
     factor_hessians = get_factor_hessians(geometry, element_id, xi)
     factor_image_indices = get_factor_image_indices(geometry)
     factor_manifold_indices = get_factor_manifold_indices(geometry)
@@ -411,16 +411,14 @@ function hessian(
     factor_num_points = map(Points.get_num_points, factor_eval_points)
     cart_num_points = CartesianIndices(factor_num_points)
 
-    num_eval_points = Points.get_num_points(xi)
-
     H = [
         _hessian_per_point(
-            geometry,
-            factor_hessians,
+            Val(manifold_dim),
+            Val(image_dim),
             factor_image_indices,
             factor_manifold_indices,
-            Tuple(cart_num_points[point]),
-        ) for point in 1:num_eval_points
+            map(getindex, factor_hessians, Tuple(cart_num_points[point])),
+        ) for point in eachindex(xi)
     ]
 
     return H
@@ -435,35 +433,30 @@ function hessian(
     factor_image_indices = get_factor_image_indices(geometry)
     factor_manifold_indices = get_factor_manifold_indices(geometry)
 
-    num_eval_points = Points.get_num_points(xi)
-
     H = [
         _hessian_per_point(
-            geometry,
-            factor_hessians,
+            Val(manifold_dim),
+            Val(image_dim),
             factor_image_indices,
             factor_manifold_indices,
-            ntuple(i -> i, num_geometries),
-        ) for _ in 1:num_eval_points
+            map(H -> H[point], factor_hessians),
+        ) for point in eachindex(xi)
     ]
 
     return H
 end
 
 function _hessian_per_point(
-    geometry::TensorProductGeometry{manifold_dim, image_dim, num_patches, num_geometries},
-    factor_hessians,
+    ::Val{manifold_dim},
+    ::Val{image_dim},
     factor_image_indices,
     factor_manifold_indices,
-    tup,
-) where {manifold_dim, image_dim, num_patches, num_geometries}
+    factor_hessians_per_point,
+) where {manifold_dim, image_dim}
     Hp = Ref(
         zero(MMatrix{manifold_dim, manifold_dim, Float64, manifold_dim * manifold_dim})
     )
     geo_id = Ref(1)
-
-    factor_hessians_per_point = map(getindex, factor_hessians, tup)
-
     return ntuple(Val(image_dim)) do im_i
         Hp[] = zero(
             MMatrix{manifold_dim, manifold_dim, Float64, manifold_dim * manifold_dim}
