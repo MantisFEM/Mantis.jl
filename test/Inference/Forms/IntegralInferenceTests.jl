@@ -46,7 +46,6 @@ for form in forms
 
     @test_opt Forms.get_quadrature_rule(int)
     @test_opt Forms.get_num_elements(int)
-    @test_opt Forms.get_num_evaluation_elements(int)
     @test_opt Forms.get_estimated_nnz_per_elem(int)
 
     # Evaluate.

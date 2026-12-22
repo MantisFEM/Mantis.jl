@@ -392,10 +392,6 @@ function get_estimated_nnz_per_elem(una_trans::UnaryOperatorTransformation)
     return get_estimated_nnz_per_elem(get_operator(una_trans))
 end
 
-function get_num_evaluation_elements(una_trans::UnaryOperatorTransformation)
-    return get_num_evaluation_elements(get_operator(una_trans))
-end
-
 function get_num_elements(una_trans::UnaryOperatorTransformation)
     return get_num_elements(get_operator(una_trans))
 end
@@ -406,10 +402,6 @@ end
 
 function get_estimated_nnz_per_elem(bin_trans::BinaryOperatorTransformation)
     return get_estimated_nnz_per_elem(get_operators(bin_trans)[1])
-end
-
-function get_num_evaluation_elements(bin_trans::BinaryOperatorTransformation)
-    return get_num_evaluation_elements(get_operators(bin_trans)[1])
 end
 
 function get_form_space_tree(una_trans::UnaryOperatorTransformation)

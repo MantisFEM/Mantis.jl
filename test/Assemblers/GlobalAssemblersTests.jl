@@ -58,7 +58,7 @@ end
 B = Forms.create_tensor_product_bspline_de_rham_complex(
     (0.0, 0.0), (1.0, 1.0), (1, 1), (1, 1), (0, 0)
 )
-dΩ = Quadrature.get_global_quadrature_rules(Quadrature.gauss_legendre, 1, (2, 2))[1]
+dΩ = Quadrature.get_global_quadrature_rules(Quadrature.gauss_legendre, 1, (2, 2))
 function zero_rhs_weak_form(inputs, dΩ)
     B0, B1, B2 = Assemblers.get_trial_forms(inputs)
     lhs_expressions = (

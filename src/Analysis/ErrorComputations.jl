@@ -33,7 +33,7 @@ function L2_norm_per_element(
     u::Forms.AbstractForm{manifold_dim},
     dΩ::Quadrature.AbstractGlobalQuadratureRule{manifold_dim},
 ) where {manifold_dim}
-    num_elements = Quadrature.get_num_base_elements(dΩ)
+    num_elements = Quadrature.get_num_elements(dΩ)
     inner_prod = ∫(u ∧ ★(u), dΩ)
     result = Vector{Float64}(undef, num_elements)
     for element_id in eachindex(result)

@@ -136,9 +136,9 @@ function get_pre_allocation(
 ) where {T, A <: AbstractArray{T}}
     nnz_elem = get_estimated_nnz_per_elem(weak_form)
     if side == "lhs"
-        nvals = nnz_elem[1] * get_num_evaluation_elements(weak_form)
+        nvals = nnz_elem[1] * get_num_elements(weak_form)
     elseif side == "rhs"
-        nvals = nnz_elem[2] * get_num_evaluation_elements(weak_form)
+        nvals = nnz_elem[2] * get_num_elements(weak_form)
     else
         throw(ArgumentError("Invalid side: $(side). Must be 'lhs' or 'rhs'."))
     end

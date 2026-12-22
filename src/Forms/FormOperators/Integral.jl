@@ -88,13 +88,13 @@ struct Integral{manifold_dim, F, Q} <: AbstractRealValuedOperator{manifold_dim}
         Q <: Quadrature.AbstractGlobalQuadratureRule{manifold_dim},
     }
         geom = get_geometry(form)
-        if Geometry.get_num_elements(geom) != Quadrature.get_num_base_elements(quad_rule)
+        if Geometry.get_num_elements(geom) != Quadrature.get_num_elements(quad_rule)
             throw(
                 ArgumentError(
                     """The number of elements in the geometry and quadrature rule must \
                     match. The geometry has $(Geometry.get_num_elements(geom)) elements \
                     and the quadrature rule has \
-                    $(Quadrature.get_num_base_elements(quad_rule)) elements."""
+                    $(Quadrature.get_num_elements(quad_rule)) elements."""
                 ),
             )
         end
@@ -150,23 +150,7 @@ Returns the number of elements in the geometry associated with the integral oper
 - `::Int`: The number of elements associated with the integral operator.
 """
 function get_num_elements(integral::Integral)
-    return Quadrature.get_num_base_elements(get_quadrature_rule(integral))
-end
-
-"""
-    get_num_evaluation_elements(integral::Integral)
-
-Returns the number of evaluation elements in the quadrature rule associated with the
-integral operator.
-
-# Arguments
-- `integral::Integral`: The integral operator.
-
-# Returns
-- `::Int`: The number of evaluation elements associated with the integral operator.
-"""
-function get_num_evaluation_elements(integral::Integral)
-    return Quadrature.get_num_evaluation_elements(get_quadrature_rule(integral))
+    return Quadrature.get_num_elements(get_quadrature_rule(integral))
 end
 
 """
@@ -221,7 +205,7 @@ function evaluate(
     Q <: Quadrature.AbstractGlobalQuadratureRule{manifold_dim},
 }
     quad_rule = get_quadrature_rule(integral)
-    quadrature_elements = Quadrature.get_element_idxs(quad_rule, global_element_id)
+    quadrature_elements = Quadrature.get_element_id(quad_rule, global_element_id)
     if isempty(quadrature_elements)
         array_dim = max(expression_rank, 1)
         return Array{Float64, array_dim}(undef, ntuple(_ -> 0, array_dim)), Vector{Int}[]
@@ -229,7 +213,8 @@ function evaluate(
 
     form = get_form(integral)
     element_quad_rule = Quadrature.get_element_quadrature_rule(
-        quad_rule, quadrature_elements[1]
+        quad_rule,
+        global_element_id, # FIX: This will be fixed in a later commit
     )
     weights = Quadrature.get_weights(element_quad_rule)
 
@@ -241,18 +226,19 @@ function evaluate(
     integral_vals = add_integral_contribution!(
         integral_vals, num_basis_indices, form_eval, weights
     )
-    for quad_element_id in quadrature_elements[2:end]
-        element_quad_rule = Quadrature.get_element_quadrature_rule(
-            quad_rule, quad_element_id
-        )
-        weights .= Quadrature.get_weights(element_quad_rule)
-        form_eval .= evaluate(
-            form, global_element_id, Quadrature.get_nodes(element_quad_rule)
-        )[1]
-        integral_vals = add_integral_contribution!(
-            integral_vals, num_basis_indices, form_eval, weights
-        )
-    end
+    # FIX: This will be fixed in a later commit
+    # for quad_element_id in quadrature_elements[2:end]
+    #     element_quad_rule = Quadrature.get_element_quadrature_rule(
+    #         quad_rule, quad_element_id
+    #     )
+    #     weights .= Quadrature.get_weights(element_quad_rule)
+    #     form_eval .= evaluate(
+    #         form, global_element_id, Quadrature.get_nodes(element_quad_rule)
+    #     )[1]
+    #     integral_vals = add_integral_contribution!(
+    #         integral_vals, num_basis_indices, form_eval, weights
+    #     )
+    # end
 
     return integral_vals, basis_indices
 end
