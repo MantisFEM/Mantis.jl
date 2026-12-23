@@ -41,8 +41,7 @@ export WeakFormInputs,
     get_test_offsets,
     get_trial_offsets,
     get_estimated_nnz_per_elem,
-    get_num_elements,
-    get_num_evaluation_elements
+    get_num_elements
 
 # Pre-defined weak formulations
 export L2_projection,

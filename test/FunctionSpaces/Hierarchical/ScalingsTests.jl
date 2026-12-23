@@ -63,7 +63,7 @@ end
     # General scaling matrix
     qr = Quadrature.get_global_quadrature_rules(
         Quadrature.gauss_legendre, num_elements, (p + delta + 1,)
-    )[1]
+    )
     canonical_scaling_matrix = FunctionSpaces.scaling_matrix_degree(
         FunctionSpaces.get_polynomials(bsp_1), delta
     )

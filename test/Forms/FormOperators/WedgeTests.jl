@@ -25,7 +25,7 @@ function test_inner_prod_equality(
         ∫ϵ = ∫(ϵ ∧ ★(ϵ), dΩ)
         integral_triple = ∫((ϵ ∧ ★(ϵ)) ∧ α⁰, dΩ)
 
-        for element_id in 1:Quadrature.get_num_base_elements(dΩ)
+        for element_id in 1:Quadrature.get_num_elements(dΩ)
             # Compare the inner product
             #   <ϵ, ϵ>
             # with
@@ -165,17 +165,17 @@ function test_nested_mixed_wedge(complex, q_rule)
     # The other linearization: the 0-form is the basis and the 1-form the field.
     other_linearization = ∫(ϵ¹ ∧ ★(ϵ⁰ ∧ ★(εⁿ⁻¹)), q_rule)
 
-    @compare 1:Quadrature.get_num_base_elements(q_rule) (
+    @compare 1:Quadrature.get_num_elements(q_rule) (
         element_id -> Forms.evaluate(with_hodge, element_id)[1] .* ((-1)^(n_manifold - 1))
     ) (element_id -> Forms.evaluate(without_hodge, element_id)[1]) op =
         (reference, value) -> all(isapprox.(value, reference; atol=1e-12))
-    @compare 1:Quadrature.get_num_base_elements(q_rule) (
+    @compare 1:Quadrature.get_num_elements(q_rule) (
         element_id -> Forms.evaluate(with_hodge, element_id)[2]
     ) (element_id -> Forms.evaluate(without_hodge, element_id)[2])
-    @compare 1:Quadrature.get_num_base_elements(q_rule) (element_id -> 2) (
+    @compare 1:Quadrature.get_num_elements(q_rule) (element_id -> 2) (
         element_id -> length(Forms.evaluate(without_hodge, element_id)[2])
     )
-    @compare 1:Quadrature.get_num_base_elements(q_rule) (
+    @compare 1:Quadrature.get_num_elements(q_rule) (
         element_id -> size(Forms.evaluate(other_linearization, element_id)[1])
     ) (
         element_id -> (

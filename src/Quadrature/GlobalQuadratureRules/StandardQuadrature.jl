@@ -29,43 +29,22 @@ struct StandardQuadrature{manifold_dim, Q} <: AbstractGlobalQuadratureRule{manif
 end
 
 """
-    get_canonical_quadrature_rule(standard_quadrature::StandardQuadrature)
+    get_canonical_quadrature_rule(quad_rule::StandardQuadrature)
 
 Get the canonical quadrature rule of the standard quadrature.
 
 # Arguments
-- `standard_quadrature::StandardQuadrature`: The standard quadrature rule.
+- `quad_rule::StandardQuadrature`: The standard quadrature rule.
 
 # Returns
 - `CanonicalQuadratureRule`: The canonical quadrature rule of the standard quadrature.
 """
-function get_canonical_quadrature_rule(standard_quadrature::StandardQuadrature)
-    return standard_quadrature.canonical_qrule
+function get_canonical_quadrature_rule(quad_rule::StandardQuadrature)
+    return quad_rule.canonical_qrule
 end
 
-function get_num_evaluation_elements(standard_quadrature::StandardQuadrature)
-    return standard_quadrature.num_elements
-end
+get_element_id(quad_rule::StandardQuadrature, element_id::Int) = element_id
 
-"""
-    get_num_base_elements(standard_quadrature::StandardQuadrature)
-
-Returns the number of base elements in the standard quadrature.
-
-# Arguments
-- `standard_quadrature::StandardQuadrature`: The standard quadrature rule.
-
-# Returns
-- `::Int`: The number of base elements in the standard quadrature.
-"""
-function get_num_base_elements(standard_quadrature::StandardQuadrature)
-    return standard_quadrature.num_elements
-end
-
-function get_element_idxs(::StandardQuadrature, element_idx::Int)
-    return [element_idx]
-end
-
-function get_element_quadrature_rule(standard_quadrature::StandardQuadrature, ::Int)
-    return get_canonical_quadrature_rule(standard_quadrature)
+function get_element_quadrature_rule(quad_rule::StandardQuadrature, element_id::Int)
+    return get_canonical_quadrature_rule(quad_rule)
 end

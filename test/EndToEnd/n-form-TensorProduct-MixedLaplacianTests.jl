@@ -9,33 +9,52 @@ using DelimitedFiles
 
 include("./AssemblerTestsHelpers.jl")
 
+atol = 1e-12
+const verbose = false
+
 # PROBLEM PARAMETERS -------------------------------------------------------------------
-# sub-directory for data
-sub_dir = "n-form-TensorProduct-MixedLaplacian"
-# manifold dimensions
-manifold_dim = 2
-# mesh types to be used
-mesh_type = ["cartesian", "curvilinear"]
-# number of elements in each direction at the coarsest level of refinement
-num_el_0 = 5
-num_elements = num_el_0 .* tuple([1 for _ in 1:manifold_dim]...)
-# origin of the parametric domain in each direction
-origin = (0.0, 0.0)
-# length of the domain in each direction
-L = (1.0, 1.0)
+# sub-directory for reference data
+const sub_dir = "n-form-TensorProduct-MixedLaplacian"
+const manifold_dim = 2
+const origin = (0.0, 0.0)
+const box_size = (1.0, 1.0)
+const num_elements = (5, 5)
 # polynomial degrees of the zero-form finite element spaces to be used
-p⁰ = [3]
-# type of section spaces to use
-θ = 2 * pi
-α = 10.0
-section_space_type = [
-    FunctionSpaces.Bernstein,
-    FunctionSpaces.Lagrange,
-    FunctionSpaces.GeneralizedTrigonometric,
-    FunctionSpaces.GeneralizedExponential,
-]
-# print info?
-verbose = false
+const degree = (3, 3)
+const θ = (2 * pi, 2 * pi)
+const α = (10.0, 10.0)
+lagrange = let
+    nodes = ntuple(manifold_dim) do i
+        return only(
+            Points.get_input_points(
+                Quadrature.get_nodes(Quadrature.gauss_lobatto(degree[i] + 1))
+            ),
+        )
+    end
+
+    map(FunctionSpaces.Lagrange, nodes)
+end
+trigonometric = map(
+    FunctionSpaces.GeneralizedTrigonometric, degree, θ, box_size ./ num_elements
+)
+exponential = map(
+    FunctionSpaces.GeneralizedExponential, degree, α, box_size ./ num_elements
+)
+bernstein = map(FunctionSpaces.Bernstein, degree)
+section_spaces = (bernstein, lagrange, trigonometric, exponential)
+section_names = (
+    "Bernstein", "Lagrange", "GeneralizedTrigonometric", "GeneralizedExponential"
+)
+regularities = ((2, 2), (0, 0), (2, 2), (2, 2))
+dqs = ((2, 2), (2, 2), (6, 6), (9, 9))
+complexes = (
+    (sect, reg) -> Forms.create_tensor_product_bspline_de_rham_complex(
+        origin, box_size, num_elements, sect, reg
+    ),
+    (sect, reg) -> Forms.create_curvilinear_tensor_product_bspline_de_rham_complex(
+        origin, box_size, num_elements, sect, reg; c=0.1
+    ),
+)
 
 # exact solution for the 0-form problem
 function sinusoidal_solution(geo::Geometry.AbstractGeometry)
@@ -48,12 +67,13 @@ function sinusoidal_solution(geo::Geometry.AbstractGeometry)
 
     function grad_my_sol(x::Matrix{Float64})
         # [u₁, u₂, ...] = [ω*cos(ωx¹)sin(ωx²)...sin(ωxⁿ), ω*sin(ωx¹)cos(ωx²)...sin(ωxⁿ), ...]
-        y = sin.(ω .* x)
-        z = ω .* cos.(ω .* x)
+        y = @. sin.(ω * x)
+        z = @. ω * cos(ω * x)
         w = Vector{Vector{Float64}}(undef, size(x, 2))
         for i in 1:size(x, 2)
-            w[i] = z[:, i] .* prod(y[:, setdiff(1:size(x, 2), i)]; dims=2)[:, 1]
+            w[i] = @views z[:, i] .* prod(y[:, setdiff(1:size(x, 2), i)]; dims=2)[:, 1]
         end
+
         return w
     end
 
@@ -63,19 +83,16 @@ function sinusoidal_solution(geo::Geometry.AbstractGeometry)
         if size(x, 2) == 1
             # (a) -> (a)
             return [w[1]]
-
         elseif size(x, 2) == 2
             # (a, b) -> (b, -a)
             w = [w[2], -w[1]]
             return w
-
         elseif size(x, 2) == 3
             # (a, b, c) -> (a, b, c)
             return [w[1], w[2], w[3]]
-
-        else
-            throw(ArgumentError("Dimension not supported."))
         end
+
+        return throw(ArgumentError("Dimension not supported."))
     end
 
     function laplace_my_sol(x::Matrix{Float64})
@@ -92,120 +109,63 @@ function sinusoidal_solution(geo::Geometry.AbstractGeometry)
     return ϕ², δϕ², f²
 end
 
-# RUN POISSON PROBLEM -------------------------------------------------------------------
-errors = zeros(Float64, length(p⁰), length(section_space_type), length(mesh_type), 2)
-for (mesh_idx, mesh) in enumerate(mesh_type)
-    for (p_idx, p) in enumerate(p⁰)
-        for (ss_idx, section_space) in enumerate(section_space_type)
+function solve_problem(X₂, X₃, dΩ)
+    geometry = Forms.get_geometry(X₂)
+    ϕₑ, δϕₑ, fₑ = sinusoidal_solution(geometry)
+    uₕ, ϕₕ = Assemblers.solve_volume_form_hodge_laplacian(X₂, X₃, fₑ, dΩ)
+    error = Analysis.L2_norm(ϕₕ - ϕₑ, dΩ)
+    δerror = Analysis.L2_norm(uₕ - δϕₑ, dΩ)
+
+    return uₕ, ϕₕ, error, δerror
+end
+
+function run_tests(section_names, section_spaces, regularities, dqs, complexes, atol)
+    # num section spaces x num meshes x num unknowns
+    errors = zeros(length(section_spaces), 2, 2)
+    for (section_id, (section_name, section_space, regularity, dq)) in
+        enumerate(zip(section_names, section_spaces, regularities, dqs))
+        if verbose
+            @show section_name
+        end
+
+        canonical_qrule = Quadrature.tensor_product_rule(
+            degree .+ dq, Quadrature.gauss_legendre
+        )
+        dΩ = Quadrature.StandardQuadrature(canonical_qrule, prod(num_elements))
+        for (mesh_id, (complex, mesh_name)) in
+            enumerate(zip(complexes, ("cartesian", "curvilinear")))
             if verbose
-                @info("""Running volume-form Hodge-Laplace tests for p = $p, \
-                      section_space = $section_space, mesh = $mesh.""")
+                @show mesh_name
             end
 
-            # section space degrees
-            degree = (p, p)
-
-            # function space regularities
-            regularities = degree .- 1
-
-            # section spaces
-            if section_space == FunctionSpaces.Lagrange
-                nodes = ntuple(manifold_dim) do i
-                    return Points.get_input_points(
-                        Quadrature.get_nodes(Quadrature.gauss_lobatto(degree[i] + 1))
-                    )[1]
-                end
-                section_spaces = map(section_space, nodes)
-                regularities = tuple([0 for _ in 1:manifold_dim]...)
-                dq⁰ = (2, 2)
-            elseif section_space == FunctionSpaces.GeneralizedTrigonometric
-                section_spaces = map(section_space, degree, (θ, θ), L ./ num_elements)
-                dq⁰ = 2 .* degree
-            elseif section_space == FunctionSpaces.GeneralizedExponential
-                section_spaces = map(section_space, degree, (α, α), L ./ num_elements)
-                dq⁰ = 3 .* degree
-            else
-                section_spaces = map(section_space, degree)
-                dq⁰ = (2, 2)
-            end
-
-            # quadrature rule
-            canonical_qrule = Quadrature.tensor_product_rule(
-                degree .+ dq⁰, Quadrature.gauss_legendre
+            _, X₂, X₃ = complex(section_space, regularity)
+            uₕ, ϕₕ, error, δerror = solve_problem(X₂, X₃, dΩ)
+            uₕ_ref = read_data(sub_dir, "$(first(degree))-$section_name-$mesh_name-uh.txt")
+            ϕₕ_ref = read_data(
+                sub_dir, "$(first(degree))-$section_name-$mesh_name-phih.txt"
             )
-            dΩ = Quadrature.StandardQuadrature(canonical_qrule, prod(num_elements))
-
-            # geometry
-            if mesh == "cartesian"
-                # create tensor-product B-spline complex
-                X = Forms.create_tensor_product_bspline_de_rham_complex(
-                    origin, L, num_elements, section_spaces, regularities
-                )
-            else
-                X = Forms.create_curvilinear_tensor_product_bspline_de_rham_complex(
-                    origin, L, num_elements, section_spaces, regularities; c=0.1
-                )
-            end
-
-            # number of dofs
-            n_dofs = Forms.get_num_basis(X[2]) + Forms.get_num_basis(X[3])
+            @test all(isapprox.(uₕ.coefficients, uₕ_ref, atol=atol))
+            @test all(isapprox.(ϕₕ.coefficients, ϕₕ_ref, atol=atol))
+            errors[section_id, mesh_id, 1] = error
+            errors[section_id, mesh_id, 2] = δerror
             if verbose
-                display("   n_dofs = $n_dofs")
-            end
-
-            geometry = Forms.get_geometry(X[1])
-            # exact solution for the problem
-            ϕₑ, δϕₑ, fₑ = sinusoidal_solution(geometry)
-
-            # solve the problem
-            uₕ, ϕₕ = Assemblers.solve_volume_form_hodge_laplacian(X[2], X[3], fₑ, dΩ)
-            # if verbose
-            #     display("   cond_num = $cond_num")
-            # end
-            # display([n_dofs cond_num])
-
-            if section_space == FunctionSpaces.Lagrange
-                ref_coeffs = read_data(
-                    sub_dir, "$p-Mantis.FunctionSpaces.LobattoLegendre-$mesh-uh.txt"
-                )
-            else
-                ref_coeffs = read_data(sub_dir, "$p-$section_space-$mesh-uh.txt")
-            end
-
-            @test all(
-                isapprox.(uₕ.coefficients, ref_coeffs, atol=atol * 50, rtol=rtol * 50)
-            )
-            if section_space == FunctionSpaces.Lagrange
-                ref_coeffs = read_data(
-                    sub_dir, "$p-Mantis.FunctionSpaces.LobattoLegendre-$mesh-phih.txt"
-                )
-            else
-                ref_coeffs = read_data(sub_dir, "$p-$section_space-$mesh-phih.txt")
-            end
-            @test all(
-                isapprox.(ϕₕ.coefficients, ref_coeffs, atol=atol * 10, rtol=rtol * 10)
-            )
-
-            # compute error
-            error = Analysis.L2_norm(ϕₕ - ϕₑ, dΩ)
-            δerror = Analysis.L2_norm(uₕ - δϕₑ, dΩ)
-            errors[p_idx, ss_idx, mesh_idx, 1] = error
-            errors[p_idx, ss_idx, mesh_idx, 2] = δerror
-
-            if verbose
-                display("   L2-Error in ϕ: $error")
-                display("   L2-Error in δϕ: $δerror")
-            end
-            if verbose
-                println("...done!")
+                @show error
+                @show δerror
+                println("")
             end
         end
+
+        if verbose
+            println("")
+        end
+    end
+
+    ref_errors = read_data(sub_dir, "errors.txt")
+    for i in eachindex(errors)
+        @test isapprox(errors[i], ref_errors[i], atol=atol)
     end
 end
 
-ref_errors = read_data(sub_dir, "errors.txt")
-for i in eachindex(errors)
-    @test isapprox(errors[i], ref_errors[i], atol=atol, rtol=rtol)
-end
+run_tests(section_names, section_spaces, regularities, dqs, complexes, atol)
 
 end
