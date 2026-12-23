@@ -62,14 +62,15 @@ function assemble(
     # The number of rows is the same, as enforced by the `WeakForm` constructor
     for (row, (lhs_row, rhs_row)) in enumerate(zip(lhs_expressions, rhs_expressions))
         for (col, expression) in enumerate(lhs_row)
-            for elem_id in 1:get_num_elements(weak_form)
+            expression == 0 && continue
+            for base_id in 1:Forms.get_num_elements(expression)
                 lhs_rows, lhs_cols, lhs_vals, lhs_counts = add_expression_contributions!(
                     lhs_rows,
                     lhs_cols,
                     lhs_vals,
                     lhs_counts,
                     expression,
-                    elem_id,
+                    base_id,
                     test_offsets[row],
                     trial_offsets[col],
                 )
@@ -77,14 +78,15 @@ function assemble(
         end
 
         for (col, expression) in enumerate(rhs_row)
-            for elem_id in 1:get_num_elements(weak_form)
+            expression == 0 && continue
+            for base_id in 1:Forms.get_num_elements(expression)
                 rhs_rows, rhs_cols, rhs_vals, rhs_counts = add_expression_contributions!(
                     rhs_rows,
                     rhs_cols,
                     rhs_vals,
                     rhs_counts,
                     expression,
-                    elem_id,
+                    base_id,
                     test_offsets[row],
                     trial_offsets[col],
                 )
@@ -136,11 +138,11 @@ function get_pre_allocation(
 ) where {T, A <: AbstractArray{T}}
     nnz_elem = get_estimated_nnz_per_elem(weak_form)
     if side == "lhs"
-        nvals = nnz_elem[1] * get_num_evaluation_elements(weak_form)
+        nvals = nnz_elem[1] * get_num_elements(weak_form)
     elseif side == "rhs"
-        nvals = nnz_elem[2] * get_num_evaluation_elements(weak_form)
+        nvals = nnz_elem[2] * get_num_elements(weak_form)
     else
-        throw(ArgumentError("Invalid side: $(side). Must be 'lhs' or 'rhs'."))
+        throw(ArgumentError("Invalid side: $(side). Must be either 'lhs' or 'rhs'."))
     end
 
     rows = Vector{Int}(undef, nvals)
@@ -150,7 +152,7 @@ function get_pre_allocation(
         cols = Vector{Int}(undef, nvals)
     end
 
-    vals = Vector{eltype(A)}(undef, nvals)
+    vals = Vector{T}(undef, nvals)
 
     return rows, cols, vals
 end
@@ -162,13 +164,13 @@ end
         vals::AbstractVector,
         counts::Int,
         expression,
-        element_id::Int,
+        base_id::Int,
         test_offset::Int,
         trial_offset::Int,
     )
 
 Updates the row, column, and value vectors with contributions from the specified real-valued
-expression at the element given by `element_id`.
+expression at the element given by `base_id`.
 
 # Arguments
 - `rows::Vector{Int}`: The row indices of the array.
@@ -176,7 +178,7 @@ expression at the element given by `element_id`.
 - `vals::AbstractVector`: The values of the array.
 - `counts::Int`: The current count of non-zero entries in the array.
 - `expressions`: The expression to evaluate.
-- `element_id::Int`: The identifier of the element.
+- `base_id::Int`: The identifier of the element.
 - `test_offsets::Int`: The offset for the test function.
 - `trial_offsets::Int`: The offset for the trial function.
 
@@ -192,15 +194,11 @@ function add_expression_contributions!(
     vals::AbstractVector,
     counts::Int,
     expression,
-    element_id::Int,
+    base_id::Int,
     test_offset::Int,
     trial_offset::Int,
 )
-    if expression == 0
-        return rows, cols, vals, counts
-    end
-
-    block_eval, block_indices = Forms.evaluate(expression, element_id)
+    block_eval, block_indices = Forms.evaluate(expression, base_id)
     for ord_id in CartesianIndices(block_eval)
         counts += 1
         for exp_id in eachindex(block_indices)

@@ -315,7 +315,6 @@ evaluate(::Integral{manifold_dim, F, Q}, ::Int) where {manifold_dim, form_rank, 
 You can retrieve the underlying quadrature rule and the underlying number of evaluation elements (see the docs page of [`Quadrature`](@ref) for this terminology) with the following functions.
 ```@docs
 get_quadrature_rule
-get_num_evaluation_elements
 ```
 
 ### [Algebraic Operations on Integrals](@id FormsAlgebraicReals)

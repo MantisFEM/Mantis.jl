@@ -1,46 +1,52 @@
 """
-    get_nodes(qr::AbstractElementQuadratureRule{manifold_dim}) where {manifold_dim}
+    get_nodes(quad_rule::AbstractElementQuadratureRule{manifold_dim}) where {manifold_dim}
 
 Returns the quadrature nodes of a quadrature rule.
 
 # Arguments
-- `qr::AbstractElementQuadratureRule{manifold_dim}`: Rule to get the nodes from.
+- `quad_rule::AbstractElementQuadratureRule{manifold_dim}`: Rule to get the nodes from.
 
 # Returns
 - `nodes::NTuple{manifold_dim, Vector{Float64}}`: Nodes of the quadrature rule.
 """
-function get_nodes(qr::AbstractElementQuadratureRule{manifold_dim}) where {manifold_dim}
-    return qr.nodes
+function get_nodes(
+    quad_rule::AbstractElementQuadratureRule{manifold_dim}
+) where {manifold_dim}
+    return quad_rule.nodes
 end
 
 """
-    get_weights(qr::AbstractElementQuadratureRule{manifold_dim}) where {manifold_dim}
+    get_weights(quad_rule::AbstractElementQuadratureRule{manifold_dim}) where {manifold_dim}
 
 Returns the quadrature weights of a quadrature rule.
 
 # Arguments
-- `qr::AbstractElementQuadratureRule{manifold_dim}`: Rule to get the weights from.
+- `quad_rule::AbstractElementQuadratureRule{manifold_dim}`: Rule to get the weights from.
 
 # Returns
 - `weights::Vector{Float64}`: Weights of the quadrature rule.
 """
-function get_weights(qr::AbstractElementQuadratureRule{manifold_dim}) where {manifold_dim}
-    return qr.weights
+function get_weights(
+    quad_rule::AbstractElementQuadratureRule{manifold_dim}
+) where {manifold_dim}
+    return quad_rule.weights
 end
 
 """
-    get_label(qr::AbstractElementQuadratureRule{manifold_dim}) where {manifold_dim}
+    get_label(quad_rule::AbstractElementQuadratureRule{manifold_dim}) where {manifold_dim}
 
 Returns the label of a quadrature rule.
 
 # Arguments
-- `qr::AbstractElementQuadratureRule{manifold_dim}`: Rule to get the label from.
+- `quad_rule::AbstractElementQuadratureRule{manifold_dim}`: Rule to get the label from.
 
 # Returns
 - `rule_label::String`: Label of the quadrature rule.
 """
-function get_label(qr::AbstractElementQuadratureRule{manifold_dim}) where {manifold_dim}
-    return qr.rule_label
+function get_label(
+    quad_rule::AbstractElementQuadratureRule{manifold_dim}
+) where {manifold_dim}
+    return quad_rule.rule_label
 end
 
 """
@@ -66,7 +72,7 @@ Represents a quadrature rule on a canonical element of dimension `manifold_dim`.
 - [`newton_cotes`](@ref).
 - [`tensor_product_rule(p::NTuple{manifold_dim, Integer}, quad_rule::F, rule_args_1d...) where
     {manifold_dim, F <: Function}`](@ref).
-- [`tensor_product_rule(qrules_1d::NTuple{manifold_dim, CanonicalQuadratureRule{1}}) where
+- [`tensor_product_rule(quad_ruleules_1d::NTuple{manifold_dim, CanonicalQuadratureRule{1}}) where
     {manifold_dim}`](@ref).
 """
 struct CanonicalQuadratureRule{manifold_dim, P} <:
@@ -84,11 +90,11 @@ end
 
 # One-dimensional quadrature rules.
 # Quadrature rules on non-equally spaced nodes.
-include("./Gauss.jl")
-include("./ClenshawCurtis.jl")
+include("Gauss.jl")
+include("ClenshawCurtis.jl")
 # Quadrature rules on equally spaced nodes.
-include("./NewtonCotes.jl")
+include("NewtonCotes.jl")
 
 # Multi-dimensional quadrature rules. The tensor product rules are made by combining one-
 # dimensional rules, so this file must be included after the one-dimensional rules.
-include("./TensorProduct.jl")
+include("TensorProduct.jl")
