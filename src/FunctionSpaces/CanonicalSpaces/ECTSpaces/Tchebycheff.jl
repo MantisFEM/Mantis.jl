@@ -317,10 +317,23 @@ the zero root with multiplicity at least 1.
 - `::Tchebycheff`: A Tchebycheff space of one degree lower than the input space.
 """
 function get_derivative_space(ect_space::Tchebycheff)
+    p = get_polynomial_degree(ect_space)
+    if p < 0
+        return throw(
+            ArgumentError(
+                LazyString(
+                    "Can not return the derivative space of a space with polynomial degree ",
+                    p,
+                ),
+            ),
+        )
+    end
+
     zero_i = findall(all(ect_space.roots .== 0.0; dims=2))
     if length(zero_i) == 0
         throw(ArgumentError("The zero root must exist for the input Tchebycheff space."))
     end
+
     if ect_space.root_mult[zero_i[1]] == 1
         idx = setdiff(1:length(ect_space.root_mult), zero_i)
         new_roots = ect_space.roots[idx, :]
@@ -332,7 +345,8 @@ function get_derivative_space(ect_space::Tchebycheff)
         new_root_mult[zero_i[1]] -= 1
         new_root_type = copy(ect_space.root_type)
     end
-    return Tchebycheff(ect_space.p - 1, new_roots, ect_space.l, new_root_mult)
+
+    return Tchebycheff(p - 1, new_roots, ect_space.l, new_root_mult)
 end
 
 """

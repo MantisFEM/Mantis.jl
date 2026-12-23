@@ -21,19 +21,14 @@ end
 """
     get_derivative_space(elem_loc_basis::AbstractCanonicalSpace)
 
-This default method returns the element-local basis of one degree lower than the given
-element-local basis. This method should be overloaded for element-local bases that do not
-satisfy this property or those that need additional parameters; e.g., ECT spaces.
+Return the element-local basis spanning the derivative space of `elem_loc_basis`.
 
-# Arguments
-- `elem_loc_basis::AbstractCanonicalSpace`: An element-local basis.
-
-# Returns
-- `::AbstractCanonicalSpace`: The element-local basis of one degree lower than the given
-    element-local basis.
+# Exceptions
+- `ArgumentError`: When the polynomial degree of `elem_loc_basis` is too low to obtain a
+    derivative space; usually degree 0, but may be higher.
 """
 function get_derivative_space(elem_loc_basis::AbstractCanonicalSpace)
-    return typeof(elem_loc_basis)(max(elem_loc_basis.p - 1, 0))
+    return throw(MethodError(get_derivative_space, (elem_loc_basis,)))
 end
 
 """

@@ -62,27 +62,6 @@ Memoization.@memoize function evaluate(
     return ders
 end
 
-# function evaluate!(
-#     out::Vector{Vector{Vector{Matrix{T}}}},
-#     polynomials::Bernstein,
-#     xi::Points.AbstractPoints{1},
-# ) where {T <: Number}
-#     p = get_polynomial_degree(polynomials)
-
-#     # loop over the evaluation points and evaluate all derivatives at each point
-#     for derivative in eachindex(out) # from 1 to nderivatives + 1
-#         for basis in 0:p
-#             for point in eachindex(xi)
-#                 out[derivative][1][1][point, basis + 1] = _dbpoly(
-#                     p, basis, derivative - 1, xi[point][1]
-#                 )
-#             end
-#         end
-#     end
-
-#     return out
-# end
-
 function _bpoly(p::Int, i::Int, xi::T) where {T <: Number}
     if i < 0 || i > p
         return 0.0
@@ -140,4 +119,8 @@ end
 function get_basis_integrals(polynomial::Bernstein)
     p = get_polynomial_degree(polynomial)
     return [1.0 / (p + 1) for _ in 0:p]
+end
+
+function get_derivative_space(polynomial::Bernstein)
+    return Bernstein(get_polynomial_degree(polynomial) - 1)
 end
