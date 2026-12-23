@@ -183,6 +183,15 @@ _d_terms
 _first_derivative_idx
 ```
 
+### [Partial Derivative](@id FormsPartialDerivative)
+The partial derivative differentiates each component of a form separately, with respect to
+the coordinates of the domain in which the form is evaluated. Unlike the exterior
+derivative, it depends on the coordinates, and so on the geometry.
+```@docs
+PartialDerivative
+∂
+```
+
 ### [Wedge](@id FormsWedge)
 The wedge-operator is a generalisation of products. 
 It takes in two forms (say a `k`-form and an `l`-form) and produces another form (a `k+l`-form). 
