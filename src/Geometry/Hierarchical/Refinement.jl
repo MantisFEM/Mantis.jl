@@ -23,14 +23,16 @@ function refinement_uniform(
 end
 
 function refinement_uniform(
-    parent::Geometry.UnstructuredGeometry{manifold_dim, image_dim, num_patches},
+    parent::Geometry.UnstructuredGeometry{manifold_dim, image_dim},
     num_subdivisions::NTuple{manifold_dim, Int},
-) where {manifold_dim, image_dim, num_patches}
-    return refinement_uniform(parent, ntuple(_ -> num_subdivisions, num_patches))
+) where {manifold_dim, image_dim}
+    return refinement_uniform(
+        parent, ntuple(_ -> num_subdivisions, get_num_patches(parent))
+    )
 end
 
 function refinement_uniform(
-    parent::Geometry.UnstructuredGeometry{manifold_dim, image_dim, num_patches},
+    parent::Geometry.UnstructuredGeometry{manifold_dim, image_dim},
     num_subdivisions::NTuple{num_patches, NTuple{manifold_dim, Int}},
 ) where {manifold_dim, image_dim, num_patches}
     patch_parent = Geometry.get_geometry_per_patch(parent)
@@ -53,11 +55,9 @@ function refinement_uniform(parent::Geometry.MappedGeometry, num_subdivisons)
 end
 
 function refinement_uniform(
-    parent::Geometry.TensorProductGeometry{
-        manifold_dim, image_dim, num_patches, num_geometries
-    },
+    parent::Geometry.TensorProductGeometry{manifold_dim, image_dim, num_geometries},
     num_subdivisons::NTuple{manifold_dim, Int},
-) where {manifold_dim, image_dim, num_patches, num_geometries}
+) where {manifold_dim, image_dim, num_geometries}
     factor_parent = Geometry.get_factor_geometries(parent)
     factor_manifold_indices = Geometry.get_factor_manifold_indices(parent)
     factor_num_subdivions = ntuple(

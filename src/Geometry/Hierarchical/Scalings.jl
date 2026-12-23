@@ -127,21 +127,18 @@ end
 
 # Disambiguates between the 1D generic and the Cartesian methods below.
 function parent_to_children_uniform(
-    ::CartesianGeometry{1, image_dim, 1}, num_subdivisions::NTuple{1, Int}
-) where {image_dim}
+    ::CartesianGeometry{1}, num_subdivisions::NTuple{1, Int}
+)
     return parent_to_children_uniform(only(num_subdivisions))
 end
 
-function child_to_parents_uniform(
-    ::CartesianGeometry{1, image_dim, 1}, num_subdivisions::NTuple{1, Int}
-) where {image_dim}
+function child_to_parents_uniform(::CartesianGeometry{1}, num_subdivisions::NTuple{1, Int})
     return child_to_parents_uniform(only(num_subdivisions))
 end
 
 function parent_to_children_uniform(
-    geometry::CartesianGeometry{manifold_dim, image_dim, 1},
-    num_subdivisions::NTuple{manifold_dim, Int},
-) where {manifold_dim, image_dim}
+    geometry::CartesianGeometry{manifold_dim}, num_subdivisions::NTuple{manifold_dim, Int}
+) where {manifold_dim}
     _check_num_subdivsions(num_subdivisions)
     parent_factor_num_elements = get_factor_num_elements(geometry, 1)
     child_factor_num_elements = parent_factor_num_elements .* num_subdivisions
@@ -172,9 +169,8 @@ function parent_to_children_uniform(
 end
 
 function child_to_parents_uniform(
-    geometry::CartesianGeometry{manifold_dim, image_dim, 1},
-    num_subdivisions::NTuple{manifold_dim, Int},
-) where {manifold_dim, image_dim}
+    geometry::CartesianGeometry{manifold_dim}, num_subdivisions::NTuple{manifold_dim, Int}
+) where {manifold_dim}
     _check_num_subdivsions(num_subdivisions)
     child_factor_num_elements = get_factor_num_elements(geometry, 1)
     parent_factor_num_elements = div.(child_factor_num_elements, num_subdivisions)

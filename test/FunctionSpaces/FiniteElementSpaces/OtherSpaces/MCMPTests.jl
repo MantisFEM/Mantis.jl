@@ -10,8 +10,7 @@ import SparseArrays
 
 using Test
 
-struct MultiPatchC0Space{num_patches, T, G, TE, TI} <:
-       FunctionSpaces.AbstractFESpace{2, 1, num_patches}
+struct MultiPatchC0Space{T, G, TE, TI} <: FunctionSpaces.AbstractFESpace{2, 1}
     function_spaces::T
     geometry::G
     extraction_op::FunctionSpaces.ExtractionOperator{1, 1, 1, TE, TI}
@@ -34,9 +33,13 @@ function _edge_number_to_dofpart_division(edge_number::Int)
     end
 end
 
+# suggestion: this still glues the patches by hand; it could be replaced by (or
+# cross-checked against) `C0Space`.
 function create_multi_patch_c0_space(
-    function_spaces::T, patch_connectivity::NTuple{num_patches, NTuple{4, NTuple{2, Int}}}
-) where {num_patches, T <: NTuple{num_patches, FunctionSpaces.AbstractFESpace{2, 1, 1}}}
+    function_spaces::T,
+    patch_connectivity::NTuple{num_patches, NTuple{4, NTuple{2, Int}}},
+    topology,
+) where {num_patches, T <: NTuple{num_patches, FunctionSpaces.AbstractFESpace{2, 1}}}
     # Compute the total number of elements and the offsets for each patch.
     num_elements = 0
     elems_per_patch = zeros(Int, num_patches)
@@ -53,7 +56,7 @@ function create_multi_patch_c0_space(
     elems_per_patch_offset = vcat(0, cumsum(elems_per_patch[1:(end - 1)]))
 
     factor_geometries = map(FunctionSpaces.get_geometry, function_spaces)
-    geometry = Geometry.UnstructuredGeometry(factor_geometries)
+    geometry = Geometry.UnstructuredGeometry(factor_geometries, topology)
 
     # Create the dof partition, accounting for shared dofs.
     global_dof = 1
@@ -196,9 +199,7 @@ function create_multi_patch_c0_space(
         extraction_coefficients, basis_indices, num_elements, global_dof
     )
 
-    return MultiPatchC0Space{
-        num_patches, T, typeof(geometry), FunctionSpaces.get_EI_types(E)...
-    }(
+    return MultiPatchC0Space{T, typeof(geometry), FunctionSpaces.get_EI_types(E)...}(
         function_spaces, geometry, E, dof_partition
     )
 end
@@ -219,7 +220,7 @@ function FunctionSpaces.get_local_basis(
 end
 
 function FunctionSpaces.get_num_elements_per_patch(space::MultiPatchC0Space)
-    return FunctionSpaces.get_num_elements.(space.function_spaces)
+    return [FunctionSpaces.get_num_elements(space_i) for space_i in space.function_spaces]
 end
 
 function extract_mcmp_to_tp(
@@ -296,7 +297,7 @@ function extract_mcmp_to_tp(
     )
 end
 
-struct MCMP{T, TE, TI} <: FunctionSpaces.AbstractFESpace{2, 2, 2}
+struct MCMP{T, TE, TI} <: FunctionSpaces.AbstractFESpace{2, 2}
     component_spaces::T
     extraction_op::FunctionSpaces.ExtractionOperator{2, 2, 2, TE, TI}
 
@@ -328,11 +329,12 @@ B2 = FunctionSpaces.BSplineSpace(patch, p[2], [-1, 1, 1, 1, -1])
 patch_1_con = ((0, 0), (2, 4), (0, 0), (0, 0))
 patch_2_con = ((0, 0), (0, 0), (0, 0), (1, 2))
 mesh_con_2patch = (patch_1_con, patch_2_con)
+topology_2patch = Topology.MeshTopology(((1, 2, 3, 4), (2, 5, 6, 3)), Topology.QUAD)
 
 TP1 = FunctionSpaces.TensorProductSpace((B1, B1))
-C0TP1 = create_multi_patch_c0_space((TP1, TP1), mesh_con_2patch)
+C0TP1 = create_multi_patch_c0_space((TP1, TP1), mesh_con_2patch, topology_2patch)
 TP2 = FunctionSpaces.TensorProductSpace((B2, B2))
-C0TP2 = create_multi_patch_c0_space((TP2, TP2), mesh_con_2patch)
+C0TP2 = create_multi_patch_c0_space((TP2, TP2), mesh_con_2patch, topology_2patch)
 
 function basic_tests(space, answers)
     # Type-based getters
@@ -347,12 +349,12 @@ function basic_tests(space, answers)
     @test FunctionSpaces.get_num_elements(space) == answers[7]
 end
 
-basic_tests(TP1, (2, 1, 1, (TP1,), (16,), FunctionSpaces.get_num_basis(B1)^2, 16))
-basic_tests(TP2, (2, 1, 1, (TP2,), (16,), FunctionSpaces.get_num_basis(B2)^2, 16))
+basic_tests(TP1, (2, 1, 1, (TP1,), [16], FunctionSpaces.get_num_basis(B1)^2, 16))
+basic_tests(TP2, (2, 1, 1, (TP2,), [16], FunctionSpaces.get_num_basis(B2)^2, 16))
 num_basis_C0TP1 = FunctionSpaces.get_num_basis(TP1) * 2 - FunctionSpaces.get_num_basis(B1)
-basic_tests(C0TP1, (2, 1, 2, (C0TP1,), (16, 16), num_basis_C0TP1, 32))
+basic_tests(C0TP1, (2, 1, 2, (C0TP1,), [16, 16], num_basis_C0TP1, 32))
 num_basis_C0TP2 = FunctionSpaces.get_num_basis(TP2) * 2 - FunctionSpaces.get_num_basis(B2)
-basic_tests(C0TP2, (2, 1, 2, (C0TP2,), (16, 16), num_basis_C0TP2, 32))
+basic_tests(C0TP2, (2, 1, 2, (C0TP2,), [16, 16], num_basis_C0TP2, 32))
 
 component_spaces = (C0TP1, C0TP2)
 global_extr_ops = ntuple(2) do component_idx
@@ -395,7 +397,7 @@ global_extr_ops = ntuple(2) do component_idx
 end
 mcmpC0 = MCMP(component_spaces, global_extr_ops)
 basic_tests(
-    mcmpC0, (2, 2, 2, (C0TP1, C0TP2), (16, 16), num_basis_C0TP1 + num_basis_C0TP2, 32)
+    mcmpC0, (2, 2, 2, (C0TP1, C0TP2), [16, 16], num_basis_C0TP1 + num_basis_C0TP2, 32)
 )
 
 test_elem_id = 1
@@ -499,7 +501,7 @@ end
 mcmpC0_like_DS = MCMP(component_spaces, global_extr_ops)
 basic_tests(
     mcmpC0_like_DS,
-    (2, 2, 2, (C0TP1, C0TP2), (16, 16), num_basis_C0TP1 + num_basis_C0TP2, 32),
+    (2, 2, 2, (C0TP1, C0TP2), [16, 16], num_basis_C0TP1 + num_basis_C0TP2, 32),
 )
 
 DS = FunctionSpaces.DirectSumSpace(component_spaces)

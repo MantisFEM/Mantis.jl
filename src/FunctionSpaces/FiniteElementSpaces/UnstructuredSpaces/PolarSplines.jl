@@ -178,7 +178,7 @@ end
 ############################################################################################
 
 struct PolarSplineSpace{num_components, T, TD, TE, TI, G, GP} <:
-       AbstractFESpace{2, num_components, 1}
+       AbstractFESpace{2, num_components}
     patch_spaces::T
     extraction_op::ExtractionOperator{
         num_components, num_components, num_components, TE, TI
@@ -222,9 +222,9 @@ struct PolarSplineSpace{num_components, T, TD, TE, TI, G, GP} <:
         The scalar polar spline space.
     """
     function PolarSplineSpace(
-        patch_spaces::NTuple{1, TensorProductSpace{2, 1}},
+        patch_spaces::NTuple{1, TensorProductSpace{2}},
         degenerate_control_points::Array{Float64, 3},
-        degenerate_space::TensorProductSpace{2, 1},
+        degenerate_space::TensorProductSpace{2},
         geometry::G,
         parametric_geometry::GP,
         two_poles::Bool=false,
@@ -348,9 +348,9 @@ struct PolarSplineSpace{num_components, T, TD, TE, TI, G, GP} <:
         The vector polar spline space.
     """
     function PolarSplineSpace(
-        patch_spaces::NTuple{2, TensorProductSpace{2, 1}},
+        patch_spaces::NTuple{2, TensorProductSpace{2}},
         degenerate_control_points::Array{Float64, 3},
-        degenerate_space::TensorProductSpace{2, 1},
+        degenerate_space::TensorProductSpace{2},
         geometry::G,
         parametric_geometry::GP,
         two_poles::Bool=false,
@@ -470,13 +470,13 @@ end
 function PolarSplineSpace(
     patch_spaces::PS,
     degenerate_control_points::Array{Float64, 3},
-    degenerate_space::TensorProductSpace{2, 1},
+    degenerate_space::TensorProductSpace{2},
     geometry::G,
     two_poles::Bool=false,
     zero_at_poles::Bool=false,
 ) where {
     num_components,
-    PS <: NTuple{num_components, TensorProductSpace{2, 1}},
+    PS <: NTuple{num_components, TensorProductSpace{2}},
     G <: Geometry.AbstractGeometry{2},
 }
     parametric_geometry = get_parametric_geometry(degenerate_space)
@@ -495,12 +495,12 @@ end
 function PolarSplineSpace(
     patch_spaces::PS,
     degenerate_control_points::Array{Float64, 3},
-    degenerate_space::TensorProductSpace{2, 1},
+    degenerate_space::TensorProductSpace{2},
     two_poles::Bool=false,
     zero_at_poles::Bool=false,
-) where {num_components, PS <: NTuple{num_components, TensorProductSpace{2, 1}}}
+) where {num_components, PS <: NTuple{num_components, TensorProductSpace{2}}}
     parametric_geometry = get_parametric_geometry(degenerate_space)
-    geometry = DiscreteGeometry(degenerate_space, reshape(degenerate_control_points, :, 2))
+    geometry = FEGeometry(degenerate_space, reshape(degenerate_control_points, :, 2))
 
     return PolarSplineSpace(
         patch_spaces,

@@ -234,7 +234,7 @@ end
         Level 1: |-------|-------|xxxxxxx|xxxxxxx|
         Level 2: |xxx|xxx|xxx|xxx|---|---|xxx|xxx|
         Level 3: |x|x|x|x|x|x|x|x|x|x|x|x|-|-|-|-|
-        
+
         Final G: |-------|-------|---|---|-|-|-|-|
     =#
     active = ActiveInfo([[1, 2], [5, 6], [13, 14, 15, 16]])
@@ -249,7 +249,7 @@ end
         Level 1: |-------|-------|xxxxxxx|xxxxxxx|
         Level 2: |xxx|xxx|xxx|xxx|xxx|---|xxx|xxx|
         Level 3: |x|x|x|x|x|x|x|x|-|-|x|x|-|-|-|-|
-        
+
         Final G: |-------|-------|-|-|---|-|-|-|-|
     =#
     active = ActiveInfo([[1, 2], [6], [9, 10, 13, 14, 15, 16]])
@@ -381,7 +381,7 @@ end
     Level 1: |-------|-------|xxxxxxx|xxxxxxx|xxxxxxx|xxxxxxx|xxxxxxx|xxxxxxx|
     Level 2: |xxxxxxx|xxxxxxx|-------|-------|-------|-------|-------|-------|
     Level 3: |xxxxxxx|xxxxxxx|xxxxxxx|xxxxxxx|-------|-------|-------|-------|
-    
+
     Final G: |-------|-------|-------|-------|-------|-------|-------|-------|
     =#
     active = ActiveInfo([[1, 2], [3, 4], [5, 6, 7, 8]])
@@ -436,7 +436,7 @@ end
     Level 1: |-------|-------|xxxxxxx|xxxxxxx|xxxxxxx|
     Level 2: |xxx|xxx|xxx|xxx|---|---|---|---|xxx|xxx|
     Level 3: |x|x|x|x|x|x|x|x|x|x|x|x|x|x|x|x|-|-|-|-|
-    
+
     Final G: |-------|-------|---|---|---|---|-|-|-|-|
     =#
     active = ActiveInfo([[1, 2], [5, 6, 7, 8], [17, 18, 19, 20]])
@@ -451,7 +451,7 @@ end
     Level 1: |-------|-------|xxxxxxx|xxxxxxx|xxxxxxx|
     Level 2: |xxx|xxx|xxx|xxx|xxx|xxx|---|---|---|---|
     Level 3: |x|x|x|x|x|x|x|x|-|-|-|-|x|x|x|x|x|x|x|x|
-    
+
     Final G: |-------|-------|-|-|-|-|---|---|---|---|
     =#
     active = ActiveInfo([[1, 2], [7, 8, 9, 10], [9, 10, 11, 12]])
