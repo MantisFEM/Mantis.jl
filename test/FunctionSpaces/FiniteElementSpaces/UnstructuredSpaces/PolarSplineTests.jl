@@ -65,14 +65,18 @@ end
 
 """
 Verify that, per component, the evaluation of a polar spline space is the evaluation of the
-corresponding tensor-product space times the polar extraction, and that the basis indices
-of the space are the union of those of its components.
+corresponding tensor-product space times the polar extraction. Every component is evaluated
+on all basis functions of the element: the columns of the basis functions whose component
+is non-zero on the element are given by `get_local_basis_indices`, and the other columns are
+zero. Also verify that the basis indices of the space are the union of those of its
+components.
 """
 function test_polar_evaluation(space, element_id, xi, nderivatives)
     tp_spaces = FunctionSpaces.get_tensor_product_spaces(space)
     E = FunctionSpaces.get_extraction_matrix(space)
     offsets = cumsum([0; collect(map(FunctionSpaces.get_num_basis, tp_spaces))])
     space_eval = FunctionSpaces.evaluate(space, element_id, xi, nderivatives)
+    basis_indices = FunctionSpaces.get_basis_indices(space, element_id)
     @test length(space_eval[1][1]) == length(tp_spaces)
 
     component_indices = Vector{Int}[]
@@ -82,26 +86,35 @@ function test_polar_evaluation(space, element_id, xi, nderivatives)
             collect(FunctionSpaces.get_basis_indices(tp_space, element_id)) .+
             offsets[component_id]
         indices = FunctionSpaces.get_basis_indices(space, element_id, component_id)
+        local_indices = FunctionSpaces.get_local_basis_indices(
+            space, element_id, component_id
+        )
+        @test basis_indices[local_indices] == indices
         @test FunctionSpaces.get_num_basis(space, element_id, component_id) ==
             length(indices)
         # The extraction block of the component is the transposed extraction matrix.
         @test FunctionSpaces.get_extraction_coefficients(
             space, element_id, component_id, component_id
         ) ≈ permutedims(Matrix(E[indices, tp_indices]))
+        # The rows of `E` of the basis functions without this component on the element are
+        # zero on the tensor-product functions of the element, so their columns are zero.
+        other_columns = setdiff(eachindex(basis_indices), local_indices)
         for der_order in eachindex(space_eval)
             for der_idx in eachindex(space_eval[der_order])
+                evaluation = space_eval[der_order][der_idx][component_id]
+                @test size(evaluation) == (Points.get_num_points(xi), length(basis_indices))
                 @test isapprox(
-                    space_eval[der_order][der_idx][component_id],
+                    evaluation,
                     tp_eval[der_order][der_idx][1] *
-                    permutedims(Matrix(E[indices, tp_indices]));
+                    permutedims(Matrix(E[basis_indices, tp_indices]));
                     atol=1e-13,
                 )
+                @test all(iszero, view(evaluation, :, other_columns))
             end
         end
         push!(component_indices, indices)
     end
-    @test FunctionSpaces.get_basis_indices(space, element_id) ==
-        sort(union(component_indices...))
+    @test basis_indices == sort(union(component_indices...))
 
     return nothing
 end
@@ -265,8 +278,9 @@ end
             next_eval, next_indices = Forms.evaluate(
                 Forms.FormPullback(complex[k + 1], Forms.Canonical), element_id, xi
             )
+            # All components are evaluated on the same basis functions.
             for c in eachindex(d_eval)
-                expected = next_eval[c] * D[k][next_indices[c][1], d_indices[c][1]]
+                expected = next_eval[c] * D[k][next_indices[1], d_indices[1]]
                 @test isapprox(d_eval[c], expected; atol=1e-11)
             end
         end

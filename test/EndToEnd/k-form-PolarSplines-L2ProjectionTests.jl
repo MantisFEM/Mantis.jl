@@ -26,11 +26,9 @@ p⁰ = [2, 3]
 # type of section spaces to use
 θ = 2 * pi
 α = 5.0
-# FIX: The commented-out sections spaces below require methods for the corresponding types
-# of the function `get_basis_integrals`.
 section_space_type = [
-    # FunctionSpaces.GeneralizedTrigonometric,
-    # FunctionSpaces.GeneralizedExponential,
+    FunctionSpaces.GeneralizedTrigonometric,
+    FunctionSpaces.GeneralizedExponential,
     FunctionSpaces.Bernstein,
 ]
 # Polar spline complexes built from Tchebycheffian section spaces of degree 2 or lower are
