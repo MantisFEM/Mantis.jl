@@ -24,23 +24,15 @@ box_size_r = 1.0
 bθ = FunctionSpaces.GeneralizedTrigonometric(deg, Wt)
 br = FunctionSpaces.Bernstein(deg)
 
-polar_geometry, geom_coeffs_tp, parametric_geo = FunctionSpaces.create_polar_geometry_data(
+polar_data = FunctionSpaces.create_polar_data(
     (num_elements_θ, num_elements_r),
     (deg, deg),
     (deg - 1, deg - 1);
     box_sizes=(box_size_θ, box_size_r),
 )
-polar_spline_space = FunctionSpaces.create_scalar_polar_spline_space(
-    (num_elements_θ, num_elements_r),
-    (deg, deg),
-    (deg - 1, deg - 1),
-    polar_geometry,
-    parametric_geo;
-    geom_coeffs_tp=geom_coeffs_tp,
-    box_sizes=(box_size_θ, box_size_r),
-)
-tp_space_θr = FunctionSpaces.get_patch_spaces(polar_spline_space)[1]
-GBθ, Br = FunctionSpaces.get_factor_spaces(tp_space_θr)
+polar_spline_space = FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.C1AtPole())
+geom_coeffs_tp = FunctionSpaces.get_control_net(polar_data)
+GBθ, Br = FunctionSpaces.get_univariate_spaces(polar_data)
 space_θrϕ = FunctionSpaces.TensorProductSpace((polar_spline_space, GBθ))
 E_polar = FunctionSpaces.assemble_global_extraction_matrix(polar_spline_space)
 geom_coeffs_polar =
