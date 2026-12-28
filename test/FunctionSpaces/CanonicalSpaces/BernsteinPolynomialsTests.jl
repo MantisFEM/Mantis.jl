@@ -80,4 +80,10 @@ for p in degrees_to_test
     end
 end
 
+bsp_0 = FunctionSpaces.Bernstein(0)
+@test_throws ArgumentError FunctionSpaces.get_derivative_space(bsp_0)
+bsp_2 = FunctionSpaces.Bernstein(2)
+dbsp_2 = FunctionSpaces.get_derivative_space(bsp_2)
+@test FunctionSpaces.get_polynomial_degree(dbsp_2) == 1
+
 end

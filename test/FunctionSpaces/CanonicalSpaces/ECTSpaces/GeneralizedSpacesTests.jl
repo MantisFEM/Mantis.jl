@@ -114,4 +114,13 @@ for L in [1.0, 0.5]
     end
 end
 
+trg_1 = FunctionSpaces.GeneralizedTrigonometric(1, pi / 2.0, 1.0)
+exp_1 = FunctionSpaces.GeneralizedExponential(1, 1.0, 1.0)
+@test_throws ArgumentError FunctionSpaces.get_derivative_space(trg_1)
+@test_throws ArgumentError FunctionSpaces.get_derivative_space(exp_1)
+trg_2 = FunctionSpaces.GeneralizedTrigonometric(2, pi / 2.0, 1.0)
+exp_2 = FunctionSpaces.GeneralizedExponential(2, 1.0, 1.0)
+@test FunctionSpaces.get_polynomial_degree(FunctionSpaces.get_derivative_space(trg_2)) == 1
+@test FunctionSpaces.get_polynomial_degree(FunctionSpaces.get_derivative_space(exp_2)) == 1
+
 end

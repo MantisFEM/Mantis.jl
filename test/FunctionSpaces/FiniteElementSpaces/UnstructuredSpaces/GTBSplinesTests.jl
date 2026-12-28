@@ -104,4 +104,8 @@ for el in 1:1:FunctionSpaces.get_num_elements(GB)
     )
 end
 
+bsp_0 = FunctionSpaces.create_bspline_space((0.0,), (1.0,), (2,), (0,), (-1,))
+gtb_0 = FunctionSpaces.GTBSplineSpace((bsp_0,), [-1])
+@test_throws ArgumentError FunctionSpaces.get_derivative_space(gtb_0)
+
 end
