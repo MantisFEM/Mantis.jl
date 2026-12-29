@@ -57,6 +57,10 @@ function get_local_basis_indices(space::RationalFESpace, element_id::Int, compon
     return get_local_basis_indices(space.function_space, element_id, component_id)
 end
 
+# Dividing by the (positive) weight function, which is in the same space, does not reduce the
+# regularity.
+get_min_regularity(space::RationalFESpace{1}) = get_min_regularity(space.function_space)
+
 function get_num_elements(space::RationalFESpace)
     return get_num_elements(space.function_space)
 end

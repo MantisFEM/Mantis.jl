@@ -1,35 +1,50 @@
 """
     GTBSplineSpace{num_patches, T, G, GP, TE, TI} <: AbstractFESpace{1, 1, num_patches}
 
-Constructs a GTBSplineSpace from a tuple of NURBS or B-spline spaces and a vector of
-regularity conditions. Periodic spaces are a special case of GTBSplines for
-`num_patches = 1` and `regularity = [r]` with `r > -1`; see [Hiemstra2020](@cite).
+Univariate space of generalized Tchebycheffian B-splines (GTB-splines): the functions that
+are in the given B-spline (or rational) space on every patch, and that have the given
+regularities at the interfaces between the patches; see [Hiemstra2020](@cite).
+
+The last interface is the one between the last and the first patch. The space is periodic if
+smoothness is imposed there, i.e. if `regularity[end] > -1`; see [`is_periodic`](@ref). In
+particular, a periodic B-spline space is a GTB-spline space with a single patch B-spline input and `regularity = [r]`, with `r > -1`.
 
 # Fields
-- `patch_spaces::NTuple{num_patches, T}`: A tuple of `num_patches` NURBS or B-spline spaces.
-- `extraction_op::ExtractionOperator{1, 1, 1, TE, TI}`: The extraction operator for the
-    GTBSpline space.
-- `dof_partition::Vector{Vector{Vector{Int}}}`: A vector of vectors of vectors of integers
-    representing the degree of freedom partitioning.
-- `regularity::Vector{Int}`: A vector of regularity conditions at the interfaces between
-    the spaces.
+- `patch_spaces::T`: The B-spline (or rational) spaces, one per patch.
+- `geometry::G`: The geometry, with the geometries of the `patch_spaces` as patches.
+- `parametric_geometry::GP`: The parametric geometry, with the parametric geometries of the
+    `patch_spaces` as patches.
+- `extraction_op::ExtractionOperator{1, 1, 1, TE, TI}`: The extraction of the GTB-splines
+    from the B-splines on each element.
+- `dof_partition::Vector{Vector{Vector{Int}}}`: The d.o.f. partition: for each patch, the
+    basis functions at its left end, in its interior, and at its right end.
+- `regularity::Vector{Int}`: The regularity at each interface. The `i`-th interface is the
+    one between patches `i` and `i + 1`, and the last one that between the last and first
+    patches. A regularity of `-1` imposes no smoothness.
+- `num_dofs_left::Int`: The number of basis functions at the left end of the first patch, as
+    given to the constructor.
+- `num_dofs_right::Int`: The number of basis functions at the right end of the last patch, as
+    given to the constructor.
+- `gtb_spline_to_b_spline_map::Vector{Vector{Int}}`: For each GTB-spline, the indices of the
+    B-splines that it combines. The B-splines of all patches are numbered consecutively.
 
-# Arguments for constructor
-- `patch_spaces::NTuple{num_patches, T}`: A tuple of `num_patches` NURBS or B-spline spaces.
-- `regularity::Vector{Int}`: A vector of regularity conditions at the interfaces between
-    the spaces.
-- `num_dofs_left::Int`: The number of degrees of freedom at the left boundary. Default is
-    -1, which means it will be computed automatically.
-- `num_dofs_right::Int`: The number of degrees of freedom at the right boundary. Default is
-    -1, which means it will be computed automatically.
+# Constructors
+- `GTBSplineSpace(
+        patch_spaces::T,
+        regularity::Vector{Int},
+        num_dofs_left::Int=-1,
+        num_dofs_right::Int=-1,
+    ) where {
+        num_patches, S <: Union{BSplineSpace, RationalFESpace}, T <: NTuple{num_patches, S}
+    }`: General constructor. If `num_dofs_left` or `num_dofs_right` is negative, the basis
+    functions at that end are those that are non-zero there.
 
-# Throws
-- `ArgumentError`: If the number of regularity conditions does not match the number of
-    interfaces.
-- `ArgumentError`: If the minimal polynomial degree of any pair of adjacent spaces is less
-    than the corresponding regularity condition.
-- `ArgumentError`: If the space is periodic (`regularity[end] > -1`) but has too few basis
-    functions to impose that regularity at the periodic interface.
+# Exceptions
+- `ArgumentError`: If the number of regularities is not equal to the number of patches.
+- `ArgumentError`: If the regularity at an interface is larger than the polynomial degree of
+    one of the adjacent spaces.
+- `ArgumentError`: If the space should be periodic, but has too few basis functions to impose
+    the regularity at the last interface.
 """
 struct GTBSplineSpace{num_patches, T, G, GP, TE, TI} <: AbstractFESpace{1, 1, num_patches}
     patch_spaces::T
@@ -217,7 +232,7 @@ end
 
 get_patch_spaces(space::GTBSplineSpace) = space.patch_spaces
 function get_max_local_dim(space::GTBSplineSpace)
-    return max(map(get_max_local_dim, get_patch_spaces(space))...)
+    return maximum(get_max_local_dim, get_patch_spaces(space))
 end
 
 function get_derivative_space(space::GTBSplineSpace{num_patches}) where {num_patches}
@@ -237,11 +252,11 @@ end
 
 function get_support(space::GTBSplineSpace, basis_id::Int)
     # Offsets of the B-splines of each patch in the stacked B-spline numbering
-    num_local_basis_offset = cumsum((0, get_num_local_basis_per_patch(space)...))
+    num_local_basis_offset = collect(cumsum((0, get_num_local_basis_per_patch(space)...)))
     # Union of the supports of the B-splines that form this GTB-spline
     support = Int[]
     for bspline_id in space.gtb_spline_to_b_spline_map[basis_id]
-        patch_id = findlast(<(bspline_id), num_local_basis_offset)::Int
+        patch_id = searchsortedfirst(num_local_basis_offset, bspline_id) - 1
         local_basis_id = bspline_id - num_local_basis_offset[patch_id]
         for element_id in get_support(get_patch_spaces(space)[patch_id], local_basis_id)
             push!(support, get_global_element_id(space, patch_id, element_id))
@@ -291,10 +306,19 @@ get_patch_interface_regularities(space::GTBSplineSpace) = space.regularity
     is_periodic(space::GTBSplineSpace)
 
 Returns whether `space` is periodic, i.e. whether it imposes smoothness at the interface
-between its last and first patches (`regularity[end] > -1`). The constructor ensures that
-this smoothness is actually imposed; see [`GTBSplineSpace`](@ref).
+between its last and first patches (`regularity[end] > -1`). This smoothness is always
+imposed, since [`extract_and_relate_gtbspline_to_bspline`](@ref) throws if it cannot be.
 """
 is_periodic(space::GTBSplineSpace) = last(get_patch_interface_regularities(space)) > -1
+
+function get_min_regularity(space::GTBSplineSpace)
+    regularities = get_patch_interface_regularities(space)
+    # The last interface is only in the interior of the domain if the space is periodic.
+    num_interfaces = is_periodic(space) ? length(regularities) : length(regularities) - 1
+    min_patch_regularity = minimum(map(get_min_regularity, get_patch_spaces(space)))
+
+    return minimum(regularities[1:num_interfaces]; init=min_patch_regularity)
+end
 
 function get_basis_integrals(
     space::GTBSplineSpace{num_patches}, element_id::Int

@@ -298,6 +298,26 @@ function get_multiplicity_vector(space::BSplineSpace)
 end
 
 """
+    get_min_regularity(space::AbstractFESpace{1, 1})
+
+Returns the lowest regularity of the univariate `space` in the interior of its domain, i.e.
+the largest `r` such that all functions in `space` are ``C^r`` there. This includes the
+periodic interface of periodic spaces.
+
+# Arguments
+- `space::AbstractFESpace{1, 1}`: A univariate B-spline, rational or GTB-spline space.
+
+# Returns
+- `::Int`: The lowest regularity, or the polynomial degree if there are no breakpoints in
+    the interior of the domain.
+"""
+function get_min_regularity(space::BSplineSpace)
+    interior_multiplicities = get_multiplicity_vector(space)[2:(end - 1)]
+
+    return get_polynomial_degree(space) - maximum(interior_multiplicities; init=0)
+end
+
+"""
     get_support(space::BSplineSpace, basis_id::Int)
 
 Returns the elements where the B-spline given by `basis_id` is supported.

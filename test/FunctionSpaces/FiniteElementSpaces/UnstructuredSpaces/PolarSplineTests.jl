@@ -5,6 +5,9 @@ import LinearAlgebra
 import SparseArrays
 using Test
 
+include("../../../TestHelpers.jl")
+
+is_close(a, b) = isapprox(a, b; atol=1e-13)
 speye(n) = SparseArrays.sparse(LinearAlgebra.I, n, n)
 matrix_rank(A) = LinearAlgebra.rank(Matrix(A); rtol=1e-10)
 
@@ -19,10 +22,10 @@ function polar_spaces(polar_data)
         FunctionSpaces.get_univariate_spaces(polar_data),
     )
     return (
-        FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.C1AtPole()),
-        FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.GradientAtPole()),
+        FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.C1AtPole),
+        FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.GradientAtPole),
         FunctionSpaces.PolarSplineSpace(
-            polar_data, derivative_spaces, FunctionSpaces.VanishingAtPole()
+            polar_data, derivative_spaces, FunctionSpaces.VanishingAtPole
         ),
     )
 end
@@ -64,57 +67,67 @@ function polar_derivative(space, next_space, D_tp)
 end
 
 """
-Verify that, per component, the evaluation of a polar spline space is the evaluation of the
-corresponding tensor-product space times the polar extraction. Every component is evaluated
-on all basis functions of the element: the columns of the basis functions whose component
-is non-zero on the element are given by `get_local_basis_indices`, and the other columns are
-zero. Also verify that the basis indices of the space are the union of those of its
-components.
+Verify on every element that, per component, the evaluation of a polar spline space is the
+evaluation of the corresponding tensor-product space times the polar extraction. Every
+component is evaluated on all basis functions of the element: the columns of the basis
+functions whose component is non-zero on the element are given by `get_local_basis_indices`,
+and the other columns are zero. Also verify that the basis indices of the space are the
+union of those of its components.
 """
-function test_polar_evaluation(space, element_id, xi, nderivatives)
+function test_polar_evaluation(space, xi, nderivatives)
     tp_spaces = FunctionSpaces.get_tensor_product_spaces(space)
     E = FunctionSpaces.get_extraction_matrix(space)
     offsets = cumsum([0; collect(map(FunctionSpaces.get_num_basis, tp_spaces))])
-    space_eval = FunctionSpaces.evaluate(space, element_id, xi, nderivatives)
-    basis_indices = FunctionSpaces.get_basis_indices(space, element_id)
-    @test length(space_eval[1][1]) == length(tp_spaces)
+    elements = 1:FunctionSpaces.get_num_elements(space)
+    components = 1:length(tp_spaces)
+    # NOTE: The data of all elements is collected first, so that the functions below do not
+    # capture the spaces, and do not have to be compiled for each of them.
+    evaluations = [FunctionSpaces.evaluate(space, e, xi, nderivatives) for e in elements]
+    indices = [collect(FunctionSpaces.get_basis_indices(space, e)) for e in elements]
+    @test length(evaluations[1][1][1]) == length(tp_spaces)
+    @test @compare elements (e -> indices[e]) e -> sort!(
+        reduce(union, FunctionSpaces.get_basis_indices(space, e, c) for c in components)
+    )
 
-    component_indices = Vector{Int}[]
-    for (component_id, tp_space) in enumerate(tp_spaces)
-        tp_eval = FunctionSpaces.evaluate(tp_space, element_id, xi, nderivatives)
-        tp_indices =
-            collect(FunctionSpaces.get_basis_indices(tp_space, element_id)) .+
-            offsets[component_id]
-        indices = FunctionSpaces.get_basis_indices(space, element_id, component_id)
-        local_indices = FunctionSpaces.get_local_basis_indices(
-            space, element_id, component_id
-        )
-        @test basis_indices[local_indices] == indices
-        @test FunctionSpaces.get_num_basis(space, element_id, component_id) ==
-            length(indices)
-        # The extraction block of the component is the transposed extraction matrix.
-        @test FunctionSpaces.get_extraction_coefficients(
-            space, element_id, component_id, component_id
-        ) ≈ permutedims(Matrix(E[indices, tp_indices]))
-        # The rows of `E` of the basis functions without this component on the element are
-        # zero on the tensor-product functions of the element, so their columns are zero.
-        other_columns = setdiff(eachindex(basis_indices), local_indices)
-        for der_order in eachindex(space_eval)
-            for der_idx in eachindex(space_eval[der_order])
-                evaluation = space_eval[der_order][der_idx][component_id]
-                @test size(evaluation) == (Points.get_num_points(xi), length(basis_indices))
-                @test isapprox(
-                    evaluation,
-                    tp_eval[der_order][der_idx][1] *
-                    permutedims(Matrix(E[basis_indices, tp_indices]));
-                    atol=1e-13,
-                )
-                @test all(iszero, view(evaluation, :, other_columns))
-            end
+    for c in components
+        data = map(elements) do e
+            tp_indices = FunctionSpaces.get_basis_indices(tp_spaces[c], e)
+            return (
+                evaluation=[der[c] for ders in evaluations[e] for der in ders],
+                tp_evaluation=[
+                    der[1] for
+                    ders in FunctionSpaces.evaluate(tp_spaces[c], e, xi, nderivatives) for
+                    der in ders
+                ],
+                tp_indices=collect(tp_indices) .+ offsets[c],
+                indices=collect(FunctionSpaces.get_basis_indices(space, e, c)),
+                local_indices=collect(FunctionSpaces.get_local_basis_indices(space, e, c)),
+                num_basis=FunctionSpaces.get_num_basis(space, e, c),
+                extraction=FunctionSpaces.get_extraction_coefficients(space, e, c, c),
+            )
         end
-        push!(component_indices, indices)
+        test_component_evaluation(data, indices, E)
     end
-    @test basis_indices == sort(union(component_indices...))
+
+    return nothing
+end
+
+function test_component_evaluation(data, indices, E)
+    elements = eachindex(data)
+    extraction(e, polar_indices) = permutedims(Matrix(E[polar_indices, data[e].tp_indices]))
+    function other_columns_are_zero(e)
+        columns = setdiff(eachindex(indices[e]), data[e].local_indices)
+        return all(m -> all(iszero, m[:, columns]), data[e].evaluation)
+    end
+
+    @test @compare elements (e -> data[e].indices) (e -> indices[e][data[e].local_indices])
+    @test @compare elements (e -> data[e].num_basis) (e -> length(data[e].indices))
+    @test @compare elements (e -> extraction(e, data[e].indices)) (e -> data[e].extraction) op =
+        isapprox
+    @test @compare elements (
+        e -> [m * extraction(e, indices[e]) for m in data[e].tp_evaluation]
+    ) (e -> data[e].evaluation) op = is_close
+    @test all(other_columns_are_zero, elements)
 
     return nothing
 end
@@ -140,9 +153,9 @@ function test_polar_spline_complex(num_elements, section_spaces, regularities, t
     @test FunctionSpaces.get_num_components.(P) == (1, 2, 1)
     @test FunctionSpaces.get_num_patches.(P) == (1, 1, 1)
     @test FunctionSpaces.get_pole_condition.(P) == (
-        FunctionSpaces.C1AtPole(),
-        FunctionSpaces.GradientAtPole(),
-        FunctionSpaces.VanishingAtPole(),
+        FunctionSpaces.C1AtPole,
+        FunctionSpaces.GradientAtPole,
+        FunctionSpaces.VanishingAtPole,
     )
     @test all(FunctionSpaces.has_two_poles.(P) .== two_poles)
     # All spaces share the polar data, and thus the geometry.
@@ -176,11 +189,12 @@ function test_polar_spline_complex(num_elements, section_spaces, regularities, t
     @test minimum(E_0) >= 0.0
     @test all(isapprox.(sum(E_0; dims=1), 1.0; atol=1e-14))
     xi = Points.TensorProductPoints(([0.0, 0.3, 0.7, 1.0], [0.0, 0.4, 1.0]))
-    for element_id in 1:FunctionSpaces.get_num_elements(P[1])
-        values = FunctionSpaces.evaluate(P[1], element_id, xi)[1][1][1]
-        @test all(values .>= -1e-14)
-        @test all(isapprox.(sum(values; dims=2), 1.0; atol=1e-13))
-    end
+    elements = 1:FunctionSpaces.get_num_elements(P[1])
+    zero_forms(e) = FunctionSpaces.evaluate(P[1], e, xi)[1][1][1]
+    @test all(e -> all(>=(-1e-14), zero_forms(e)), elements)
+    @test @compare elements (e -> ones(Points.get_num_points(xi))) (
+        e -> vec(sum(zero_forms(e); dims=2))
+    ) op = is_close
 
     # The geometry is a C¹ polar spline, i.e. its control net is extracted from polar
     # coefficients. This is equivalent to the C¹ conditions at the poles.
@@ -207,9 +221,7 @@ function test_polar_spline_complex(num_elements, section_spaces, regularities, t
 
     # Element-wise extraction and evaluation. Near the pole, the gradient functions at the
     # pole have both components.
-    for space in P, element_id in 1:FunctionSpaces.get_num_elements(space)
-        test_polar_evaluation(space, element_id, xi, 1)
-    end
+    foreach(space -> test_polar_evaluation(space, xi, 1), P)
     for element_id in 1:num_elements[1]
         @test issubset(
             [1, 2],
@@ -233,7 +245,7 @@ function test_polar_spline_complex(num_elements, section_spaces, regularities, t
         @test sort(vcat(partition...)) == 1:FunctionSpaces.get_num_basis(space)
         boundary = setdiff(vcat(partition...), partition[5])
         if two_poles ||
-            FunctionSpaces.get_pole_condition(space) isa FunctionSpaces.VanishingAtPole
+            FunctionSpaces.get_pole_condition(space) === FunctionSpaces.VanishingAtPole
             @test isempty(boundary)
         else
             @test length(boundary) == n_θ
@@ -273,16 +285,18 @@ end
 
         # dω = (D ω) in the canonical domain: compare d of the k-forms with the (k+1)-forms
         # pulled back to the canonical domain, mapped with the polar exterior derivative.
-        for k in 1:2, element_id in (1, 4, 7, FunctionSpaces.get_num_elements(P[1]))
-            d_eval, d_indices = Forms.evaluate(Forms.d(complex[k]), element_id, xi)
-            next_eval, next_indices = Forms.evaluate(
-                Forms.FormPullback(complex[k + 1], Forms.Canonical), element_id, xi
-            )
+        for k in 1:2
+            dω = Forms.d(complex[k])
+            next_form = Forms.FormPullback(complex[k + 1], Forms.Canonical)
             # All components are evaluated on the same basis functions.
-            for c in eachindex(d_eval)
-                expected = next_eval[c] * D[k][next_indices[1], d_indices[1]]
-                @test isapprox(d_eval[c], expected; atol=1e-11)
+            function expected(e)
+                next_eval, next_indices = Forms.evaluate(next_form, e, xi)
+                _, d_indices = Forms.evaluate(dω, e, xi)
+                return [m * D[k][next_indices[1], d_indices[1]] for m in next_eval]
             end
+            @test @compare (1, 4, 7, FunctionSpaces.get_num_elements(P[1])) expected (
+                e -> Forms.evaluate(dω, e, xi)[1]
+            ) op = (a, b) -> isapprox(a, b; atol=1e-11)
         end
     end
 end
@@ -336,6 +350,39 @@ end
     )
     control_net[2, 1, 1] = 0.1
     @test_throws ArgumentError FunctionSpaces.PolarData(θ_space, ρ_space, control_net)
+
+    # The univariate spaces must be at least C¹, also at the periodic interface.
+    function uniform_space(regularity)
+        geometry = Geometry.CartesianGeometry((LinRange(0.0, 1.0, 6),))
+        return FunctionSpaces.BSplineSpace(geometry, 2, regularity)
+    end
+    for factor_spaces in (
+        (FunctionSpaces.GTBSplineSpace((uniform_space(1),), [0]), ρ_space),
+        (FunctionSpaces.GTBSplineSpace((uniform_space(0),), [1]), ρ_space),
+        (θ_space, uniform_space(0)),
+        (θ_space, uniform_space(-1)),
+    )
+        error = ArgumentError("The angular and radial spaces must be at least C¹.")
+        @test_throws error FunctionSpaces.PolarData(
+            factor_spaces..., FunctionSpaces.create_polar_control_net(factor_spaces...)
+        )
+    end
+
+    # Univariate spaces with several patches are not supported.
+    patches = map(((0.0, 0.5), (0.5, 1.0))) do (a, b)
+        geometry = Geometry.CartesianGeometry((LinRange(a, b, 4),))
+        return FunctionSpaces.BSplineSpace(geometry, 2, 1)
+    end
+    two_patch_θ_space = FunctionSpaces.GTBSplineSpace(patches, [1, 1])
+    two_patch_ρ_space = FunctionSpaces.GTBSplineSpace(patches, [1, -1])
+    for factor_spaces in ((two_patch_θ_space, ρ_space), (θ_space, two_patch_ρ_space))
+        @test_throws MethodError FunctionSpaces.PolarData(
+            factor_spaces..., FunctionSpaces.create_polar_control_net(factor_spaces...)
+        )
+        @test_throws MethodError FunctionSpaces.PolarSplineSpace(
+            polar_data, factor_spaces, FunctionSpaces.VanishingAtPole
+        )
+    end
 end
 
 @testset "Pole conditions" begin
@@ -359,17 +406,14 @@ end
         )
         θ_space, ρ_space = FunctionSpaces.get_univariate_spaces(polar_data)
         V = FunctionSpaces.PolarSplineSpace(
-            polar_data, (θ_space, ρ_space), FunctionSpaces.VanishingAtPole()
+            polar_data, (θ_space, ρ_space), FunctionSpaces.VanishingAtPole
         )
         n_θ, n_ρ = FunctionSpaces.get_num_basis(θ_space),
         FunctionSpaces.get_num_basis(ρ_space)
         @test FunctionSpaces.get_num_basis(V) == n_θ * (n_ρ - 1 - two_poles)
-        for element_id in 1:5
-            @test all(
-                isapprox.(
-                    FunctionSpaces.evaluate(V, element_id, xi)[1][1][1], 0.0; atol=1e-14
-                ),
-            )
+        @test all(1:5) do element_id
+            values = FunctionSpaces.evaluate(V, element_id, xi)[1][1][1]
+            return maximum(abs, values) < 1e-14
         end
     end
 
@@ -382,10 +426,10 @@ end
         FunctionSpaces.create_polar_data((6, 3), (2, 2), (1, 1))
     )
     @test_throws ArgumentError FunctionSpaces.PolarSplineSpace(
-        polar_data, (other_θ_space, ρ_space), FunctionSpaces.VanishingAtPole()
+        polar_data, (other_θ_space, ρ_space), FunctionSpaces.VanishingAtPole
     )
     @test_throws MethodError FunctionSpaces.PolarSplineSpace(
-        polar_data, (ρ_space, ρ_space), FunctionSpaces.VanishingAtPole()
+        polar_data, (ρ_space, ρ_space), FunctionSpaces.VanishingAtPole
     )
     @test_throws ArgumentError("The angular space must be periodic.") FunctionSpaces.PolarSplineSpace(
         polar_data,
@@ -393,10 +437,10 @@ end
             FunctionSpaces.GTBSplineSpace(FunctionSpaces.get_patch_spaces(θ_space), [-1]),
             ρ_space,
         ),
-        FunctionSpaces.VanishingAtPole(),
+        FunctionSpaces.VanishingAtPole,
     )
     @test_throws ArgumentError FunctionSpaces.PolarSplineSpace(
-        polar_data, (θ_space, θ_space), FunctionSpaces.VanishingAtPole()
+        polar_data, (θ_space, θ_space), FunctionSpaces.VanishingAtPole
     )
 end
 
@@ -468,23 +512,19 @@ end
 
 @testset "Univariate derivative matrices" begin
     # For polynomial B-splines, the derivative matrix is assembled from the knots; it must
-    # agree with the matrix fitted from evaluations. Spaces with C⁻¹ interior breakpoints
-    # use the fit.
+    # agree with the matrix fitted from evaluations.
     cases = (
-        ([0.0, 0.5, 1.0], 1, [-1, 0, -1], true),
-        (collect(LinRange(0.0, 1.0, 6)), 2, [-1; fill(1, 4); -1], true),
-        (collect(LinRange(0.0, 2.5, 5)), 3, [-1, 2, 2, 2, -1], true),
-        ([0.0, 0.1, 0.35, 0.4, 0.8, 1.0], 3, [-1, 2, 1, 0, 2, -1], true),
-        ([-1.0, -0.2, 0.3, 2.0], 4, [-1, 3, 1, -1], true),
-        ([0.0, 0.5, 1.0], 2, [-1, -1, -1], false),
+        ([0.0, 0.5, 1.0], 1, [-1, 0, -1]),
+        (collect(LinRange(0.0, 1.0, 6)), 2, [-1; fill(1, 4); -1]),
+        (collect(LinRange(0.0, 2.5, 5)), 3, [-1, 2, 2, 2, -1]),
+        ([0.0, 0.1, 0.35, 0.4, 0.8, 1.0], 3, [-1, 2, 1, 0, 2, -1]),
+        ([-1.0, -0.2, 0.3, 2.0], 4, [-1, 3, 1, -1]),
     )
-    for (breakpoints, degree, regularity, explicit) in cases
+    for (breakpoints, degree, regularity) in cases
         space = FunctionSpaces.BSplineSpace(
             Geometry.CartesianGeometry(breakpoints), degree, regularity
         )
         derivative_space = FunctionSpaces.get_derivative_space(space)
-        @test FunctionSpaces._is_bspline_derivative_space(space, derivative_space) ==
-            explicit
         D = FunctionSpaces._univariate_derivative_matrix(space, derivative_space)
         D_fitted = FunctionSpaces._fitted_derivative_matrix(space, derivative_space)
         @test size(D) == (

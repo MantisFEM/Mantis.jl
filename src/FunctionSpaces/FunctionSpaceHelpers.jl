@@ -529,28 +529,34 @@ function _fit_univariate_profile(
     space::AbstractFESpace{1, 1}, profile::Function, fixed::Dict{Int, Float64}
 )
     num_basis = get_num_basis(space)
-    blocks = Matrix{Float64}[]
-    values = Vector{Float64}[]
+    rows, cols, vals = Int[], Int[], Float64[]
+    rhs = Float64[]
     for element_id in 1:get_num_elements(space)
         indices = get_basis_indices(space, element_id)
         num_points = length(indices) + 2
         ξ = collect(range(0.0, 1.0; length=num_points))
         basis = evaluate(space, element_id, Points.TensorProductPoints((ξ,)), 0)[1][1][1]
-        block = zeros(num_points, num_basis)
-        block[:, indices] .= basis
+        for (j, index) in enumerate(indices), i in 1:num_points
+            push!(rows, length(rhs) + i)
+            push!(cols, index)
+            push!(vals, basis[i, j])
+        end
         (a, b), = get_element_vertices(space, element_id)
-        push!(blocks, block)
-        push!(values, profile.(a .+ ξ .* (b - a)))
+        append!(rhs, profile.(a .+ ξ .* (b - a)))
     end
-    A = reduce(vcat, blocks)
-    f = reduce(vcat, values)
+    A = SparseArrays.sparse(rows, cols, vals, length(rhs), num_basis)
 
-    fixed_ids = sort!(collect(keys(fixed)))
-    free_ids = setdiff(1:num_basis, fixed_ids)
     coefficients = zeros(num_basis)
-    coefficients[fixed_ids] .= [fixed[i] for i in fixed_ids]
-    coefficients[free_ids] .=
-        A[:, free_ids] \ (f .- A[:, fixed_ids] * coefficients[fixed_ids])
+    for (i, value) in fixed
+        coefficients[i] = value
+    end
+    free_ids = setdiff(1:num_basis, keys(fixed))
+    if isempty(free_ids)
+        return coefficients
+    end
+
+    LinearAlgebra.mul!(rhs, A, coefficients, -1, 1)
+    coefficients[free_ids] = A[:, free_ids] \ rhs
 
     return coefficients
 end
@@ -577,13 +583,13 @@ map is the standard polar geometry of `create_polar_control_net`.
 """
 function create_polar_data(
     num_elements::NTuple{2, Int},
-    section_spaces::F,
+    section_spaces::NTuple{2, AbstractCanonicalSpace},
     regularities::NTuple{2, Int};
     R::Float64=1.0,
     two_poles::Bool=false,
     box_sizes::NTuple{2, Float64}=(1.0, 1.0),
     control_net::Union{Nothing, Array{Float64, 3}}=nothing,
-) where {F <: NTuple{2, AbstractCanonicalSpace}}
+)
     Bθ, Bρ = create_dim_wise_bspline_spaces(
         (0.0, 0.0),
         box_sizes,

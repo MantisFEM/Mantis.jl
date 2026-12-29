@@ -140,7 +140,7 @@ function refinement_uniform(
     parent::PolarSplineSpace{1, C1AtPole}, num_subdivisions::NTuple{2, Int}
 )
     return PolarSplineSpace(
-        refinement_uniform(get_polar_data(parent), num_subdivisions), C1AtPole()
+        refinement_uniform(get_polar_data(parent), num_subdivisions), C1AtPole
     )
 end
 
@@ -148,7 +148,7 @@ function refinement_uniform(
     parent::PolarSplineSpace{2, GradientAtPole}, num_subdivisions::NTuple{2, Int}
 )
     return PolarSplineSpace(
-        refinement_uniform(get_polar_data(parent), num_subdivisions), GradientAtPole()
+        refinement_uniform(get_polar_data(parent), num_subdivisions), GradientAtPole
     )
 end
 
@@ -161,7 +161,7 @@ function refinement_uniform(
     return PolarSplineSpace(
         refinement_uniform(get_polar_data(parent), num_subdivisions),
         child_factor_spaces,
-        VanishingAtPole(),
+        VanishingAtPole,
     )
 end
 

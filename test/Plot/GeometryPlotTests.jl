@@ -30,7 +30,7 @@ polar_data = FunctionSpaces.create_polar_data(
     (deg - 1, deg - 1);
     box_sizes=(box_size_θ, box_size_r),
 )
-polar_spline_space = FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.C1AtPole())
+polar_spline_space = FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.C1AtPole)
 geom_coeffs_tp = FunctionSpaces.get_control_net(polar_data)
 GBθ, Br = FunctionSpaces.get_univariate_spaces(polar_data)
 space_θrϕ = FunctionSpaces.TensorProductSpace((polar_spline_space, GBθ))

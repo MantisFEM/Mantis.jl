@@ -25,7 +25,8 @@ space `ρ_space` with interpolatory end points in the second (radial) direction,
 tensor-product `control_net` as coefficients. The pole is at ``ρ = 0`` and, with two
 poles, also at ``ρ = 1``: the control points of the first (and last) ring of the control
 net are identical. The rings next to the poles must be coplanar with their pole, so that
-the map is ``C^1`` at the poles.
+the map is ``C^1`` at the poles. Both univariate spaces must have a single patch and be at
+least ``C^1``, also at the periodic interface of `θ_space`.
 
 All polar spline spaces on the same polar domain share its `PolarData`, which provides their
 geometry, and the data at the poles that is needed to build them.
@@ -43,7 +44,12 @@ geometry, and the data at the poles that is needed to build them.
     `θ_space ⊗ ρ_space`.
 
 # Constructors
-- `PolarData(θ_space::GTBSplineSpace, ρ_space, control_net; two_poles=false)`.
+- `PolarData(
+        θ_space::GTBSplineSpace{1},
+        ρ_space::AbstractFESpace{1, 1, 1},
+        control_net::Array{Float64, 3};
+        two_poles::Bool=false,
+    )`: General constructor.
 """
 struct PolarData{S, G, GP}
     univariate_spaces::S
@@ -54,8 +60,8 @@ struct PolarData{S, G, GP}
     parametric_geometry::GP
 
     function PolarData(
-        θ_space::GTBSplineSpace,
-        ρ_space::AbstractFESpace{1, 1},
+        θ_space::GTBSplineSpace{1},
+        ρ_space::AbstractFESpace{1, 1, 1},
         control_net::Array{Float64, 3};
         two_poles::Bool=false,
     )
@@ -64,6 +70,9 @@ struct PolarData{S, G, GP}
         )
         if !is_periodic(θ_space)
             throw(ArgumentError("The angular space must be periodic."))
+        end
+        if min(get_min_regularity(θ_space), get_min_regularity(ρ_space)) < 1
+            throw(ArgumentError("The angular and radial spaces must be at least C¹."))
         end
         _check_radial_end_points(ρ_space; first_derivatives=true)
 
@@ -137,7 +146,7 @@ whose coefficients are `1/3` on the first ring and the barycentric coordinates o
 control points on the second ring; see [Toshniwal2021](@cite), Eqs. (68)-(69). These
 functions are nonnegative and form a partition of unity.
 """
-struct C1AtPole <: AbstractPoleCondition{1} end
+abstract type C1AtPole <: AbstractPoleCondition{1} end
 
 """
     GradientAtPole <: AbstractPoleCondition{2}
@@ -152,7 +161,7 @@ at that pole; see [Toshniwal2021](@cite), Eq. (84). Consequently, the parametric
 maps the `C1AtPole` space of a polar domain into its `GradientAtPole` space, and acts on the
 coefficients at a pole as ``g_s = f_{s+1} - f_1``, ``s = 1, 2``.
 """
-struct GradientAtPole <: AbstractPoleCondition{2} end
+abstract type GradientAtPole <: AbstractPoleCondition{2} end
 
 """
     VanishingAtPole <: AbstractPoleCondition{1}
@@ -160,7 +169,7 @@ struct GradientAtPole <: AbstractPoleCondition{2} end
 Scalar functions that vanish at the poles. At each pole, the tensor-product basis
 functions that do not vanish there (the first, and last, radial ring) are removed.
 """
-struct VanishingAtPole <: AbstractPoleCondition{1} end
+abstract type VanishingAtPole <: AbstractPoleCondition{1} end
 
 """
     PolarSplineSpace{num_components, C, D, T, TE, TI} <:
@@ -201,15 +210,20 @@ The remaining tensor-product functions are always in tensor-product order.
     with one pole, the only boundary is at ``ρ = 1``.
 
 # Constructors
-- `PolarSplineSpace(polar_data::PolarData, ::C1AtPole)`: On `θ_space ⊗ ρ_space` of
+- `PolarSplineSpace(polar_data::PolarData, ::Type{C1AtPole})`: On `θ_space ⊗ ρ_space` of
     `polar_data`.
-- `PolarSplineSpace(polar_data::PolarData, ::GradientAtPole)`: On `dθ_space ⊗ ρ_space` and
-    `θ_space ⊗ dρ_space` of `polar_data`.
-- `PolarSplineSpace(polar_data::PolarData, factor_spaces, ::VanishingAtPole)`: On the
-    tensor product of the given univariate `factor_spaces`, which must have the elements of
-    `polar_data`, a periodic [`GTBSplineSpace`](@ref) as first space, and a second space in
-    which only the first (and, with two poles, the last) function is non-zero at the end
-    points.
+- `PolarSplineSpace(polar_data::PolarData, ::Type{GradientAtPole})`: On
+    `dθ_space ⊗ ρ_space` and `θ_space ⊗ dρ_space` of `polar_data`.
+- `PolarSplineSpace(
+        polar_data::PolarData,
+        factor_spaces::Tuple{GTBSplineSpace{1}, AbstractFESpace{1, 1, 1}},
+        ::Type{VanishingAtPole},
+    )`: On the tensor product of the given univariate `factor_spaces`. These have to be
+    given since, unlike the other two conditions, vanishing at the poles does not determine
+    them: e.g., both `(θ_space, ρ_space)` and `(dθ_space, dρ_space)` are possible. They must
+    have a single patch and the elements of `polar_data`, a periodic first space, and a
+    second space in which only the first (and, with two poles, the last) function is
+    non-zero at the end points.
 """
 struct PolarSplineSpace{
     num_components, C <: AbstractPoleCondition{num_components}, D <: PolarData, T, TE, TI
@@ -223,7 +237,7 @@ struct PolarSplineSpace{
     }
     dof_partition::Vector{Vector{Vector{Int}}}
 
-    function PolarSplineSpace(polar_data::PolarData, ::C1AtPole)
+    function PolarSplineSpace(polar_data::PolarData, ::Type{C1AtPole})
         θ_space, ρ_space = get_univariate_spaces(polar_data)
         tensor_product_spaces = (TensorProductSpace((θ_space, ρ_space)),)
         E, E_tp = _c1_pole_extraction(polar_data)
@@ -247,7 +261,7 @@ struct PolarSplineSpace{
         )
     end
 
-    function PolarSplineSpace(polar_data::PolarData, ::GradientAtPole)
+    function PolarSplineSpace(polar_data::PolarData, ::Type{GradientAtPole})
         θ_space, ρ_space = get_univariate_spaces(polar_data)
         dθ_space = get_derivative_space(θ_space)
         dρ_space = get_derivative_space(ρ_space)
@@ -284,8 +298,8 @@ struct PolarSplineSpace{
 
     function PolarSplineSpace(
         polar_data::PolarData,
-        factor_spaces::Tuple{GTBSplineSpace, AbstractFESpace{1, 1}},
-        ::VanishingAtPole,
+        factor_spaces::Tuple{GTBSplineSpace{1}, AbstractFESpace{1, 1, 1}},
+        ::Type{VanishingAtPole},
     )
         if !is_periodic(factor_spaces[1])
             throw(ArgumentError("The angular space must be periodic."))
@@ -328,7 +342,7 @@ end
 Returns the condition at the poles of the functions of `space`; see
 [`AbstractPoleCondition`](@ref).
 """
-get_pole_condition(::PolarSplineSpace{num_components, C}) where {num_components, C} = C()
+get_pole_condition(::PolarSplineSpace{num_components, C}) where {num_components, C} = C
 
 """
     get_polar_data(space::PolarSplineSpace)
@@ -384,7 +398,8 @@ function get_support(space::PolarSplineSpace, basis_id::Int)
     E = assemble_global_extraction_matrix(space)
     tp_ids = view(SparseArrays.rowvals(E), SparseArrays.nzrange(E, basis_id))
     support = Int[]
-    map(get_tensor_product_spaces(space), _component_offsets(space)) do tp_space, offset
+    tp_spaces = get_tensor_product_spaces(space)
+    map(tp_spaces, _get_tensor_product_dof_offsets(tp_spaces)) do tp_space, offset
         num_basis = get_num_basis(tp_space)
         for id in tp_ids
             if offset < id <= offset + num_basis
@@ -398,11 +413,18 @@ function get_support(space::PolarSplineSpace, basis_id::Int)
     return sort!(unique!(support))
 end
 
-# Offsets of the tensor-product basis functions of each component in the stacked numbering
-# of the extraction matrix.
-_component_offsets(::PolarSplineSpace{1}) = (0,)
-function _component_offsets(space::PolarSplineSpace{2})
-    return (0, get_num_basis(first(get_tensor_product_spaces(space))))
+"""
+    _get_tensor_product_dof_offsets(tensor_product_spaces::NTuple{N, TensorProductSpace})
+
+Returns the offset of the basis functions of each of the `tensor_product_spaces` in their
+stacked numbering, i.e. in the columns of [`get_extraction_matrix`](@ref). This is the
+analogue of `get_dof_offsets` of a [`DirectSumSpace`](@ref) of the `tensor_product_spaces`;
+these are not offsets in the numbering of the polar spline space itself.
+"""
+function _get_tensor_product_dof_offsets(
+    tensor_product_spaces::NTuple{N, TensorProductSpace}
+) where {N}
+    return cumsum((0, map(get_num_basis, Base.front(tensor_product_spaces))...))
 end
 
 # The elements are those of the parametric (rectangular) domain of the tensor-product
@@ -492,11 +514,11 @@ function _check_radial_end_points(
 )
     num_basis = get_num_basis(space)
     nderivatives = first_derivatives ? 1 : 0
-    for at_start in (two_poles ? (true, false) : (true,))
+    for at_start in (two_poles ? [true, false] : [true])
         values = _global_end_point_values(space, at_start, nderivatives)
         ends = at_start ? (1, 1:2) : (num_basis, (num_basis - 1):num_basis)
         nonzero = map(v -> findall(x -> abs(x) > 1e-12 * maximum(abs, v), v), values)
-        if nonzero[1] != [ends[1]] || (first_derivatives && !issubset(nonzero[2], ends[2]))
+        if nonzero[1] != [ends[1]] || (first_derivatives && nonzero[2] != ends[2])
             throw(
                 ArgumentError(
                     "The radial space must be non-periodic with interpolatory end points."
@@ -586,11 +608,11 @@ function _check_polar_control_net(
     end
 
     scale = maximum(abs, control_net)
-    pole_rings = two_poles ? (1, num_basis_ρ) : (1,)
+    pole_rings = two_poles ? [1, num_basis_ρ] : [1]
     for j in pole_rings
-        pole = control_net[1, j, :]
         if any(
-            i -> maximum(abs, control_net[i, j, :] .- pole) > 1e-12 * scale, 1:num_basis_θ
+            abs(control_net[i, j, k] - control_net[1, j, k]) > 1e-12 * scale for
+            i in 1:num_basis_θ, k in axes(control_net, 3)
         )
             throw(
                 ArgumentError(
@@ -618,11 +640,13 @@ derivative is taken with respect to the coordinate of the (parametric) geometry 
 so `D` contains the knot-dependent scalings of the derivative (e.g., ``p/(t_{i+p+1} -
 t_{i+1})`` for partition-of-unity B-splines).
 
-In general, `D` is computed element by element, by fitting the derivatives of the local
-basis functions of `space` with the local basis functions of `derivative_space`; see
-`_fitted_derivative_matrix`. This fit is exact since the derivatives lie in
-`derivative_space`. For polynomial B-splines, `D` is known explicitly; see the method for
-`BSplineSpace{Bernstein}` below.
+`derivative_space` is assumed to be the derivative space of `space`, as returned by
+`get_derivative_space`; this is not checked.
+
+This method is for spaces without a known explicit expression for `D`. It computes `D`
+element by element, by fitting the derivatives of the local basis functions of `space` with
+the local basis functions of `derivative_space`; see `_fitted_derivative_matrix`. This fit
+is exact since the derivatives lie in `derivative_space`.
 
 # Returns
 - `::SparseArrays.SparseMatrixCSC{Float64, Int}`: The derivative matrix of size
@@ -644,18 +668,10 @@ the ``i``-th B-spline is ``c_{i-1} B_{i-1} - c_i B_i``, with ``c_j = p / (t_{j+p
 t_{j+1})`` and ``B_j`` the B-splines of degree ``p - 1`` on the knots without the first and
 last one (with ``c_0 = c_n = 0``). `D` is thus bidiagonal, with ``D_{jj} = -c_j`` and
 ``D_{j,j+1} = c_j``, and is assembled directly from the knots.
-
-This requires `derivative_space` to be the B-spline space of degree ``p - 1`` on those knots,
-as returned by `get_derivative_space`, and `space` to have open end knots and continuous
-interior breakpoints. Otherwise, `D` is fitted as in the general method.
 """
 function _univariate_derivative_matrix(
     space::BSplineSpace{Bernstein}, derivative_space::BSplineSpace{Bernstein}
 )
-    if !_is_bspline_derivative_space(space, derivative_space)
-        return _fitted_derivative_matrix(space, derivative_space)
-    end
-
     knot_vector = get_knot_vector(space)
     degree = get_polynomial_degree(space)
     num_basis = get_num_basis(space)
@@ -674,39 +690,6 @@ function _univariate_derivative_matrix(
     end
 
     return SparseArrays.sparse(rows, cols, vals, num_basis - 1, num_basis)
-end
-
-"""
-    _is_bspline_derivative_space(
-        space::BSplineSpace{Bernstein}, derivative_space::BSplineSpace{Bernstein}
-    )
-
-Returns whether the explicit derivative formula of `_univariate_derivative_matrix` applies
-to `space` and `derivative_space`. The formula writes the derivative of each B-spline of
-`space` (degree ``p``, knots ``t``) in terms of the B-splines of degree ``p - 1`` on ``t``
-without its first and last knot, numbered in the same order. This requires that:
-- `derivative_space` is exactly that space (same breakpoints, degree ``p - 1``, the same
-    interior multiplicities and multiplicity ``p`` at the ends), as returned by
-    `get_derivative_space`;
-- `space` has open end knots (multiplicity ``p + 1``);
-- every interior breakpoint of `space` has multiplicity at most ``p`` (`space` is at least
-    ``C^0`` there). At a ``C^{-1}`` breakpoint, one of the B-splines of degree ``p - 1`` is
-    identically zero; `get_derivative_space` leaves it out, which shifts the numbering.
-"""
-function _is_bspline_derivative_space(
-    space::BSplineSpace{Bernstein}, derivative_space::BSplineSpace{Bernstein}
-)
-    degree = get_polynomial_degree(space)
-    multiplicity = get_multiplicity_vector(space)
-    interior = multiplicity[2:(end - 1)]
-
-    return degree >= 1 &&
-           get_polynomial_degree(derivative_space) == degree - 1 &&
-           first(multiplicity) == last(multiplicity) == degree + 1 &&
-           all(<=(degree), interior) &&
-           get_multiplicity_vector(derivative_space) == [degree; interior; degree] &&
-           get_breakpoints(get_knot_vector(derivative_space)) ==
-           get_breakpoints(get_knot_vector(space))
 end
 
 """
@@ -840,24 +823,6 @@ function _pole_barycentric_coordinates(pole::AbstractVector, ring::AbstractMatri
 end
 
 """
-    _sparse_from_triplets(rows, cols, vals, num_rows, num_cols)
-
-Assembles a sparse matrix and removes entries with magnitude below `1e-14`.
-"""
-function _sparse_from_triplets(
-    rows::Vector{Int},
-    cols::Vector{Int},
-    vals::Vector{Float64},
-    num_rows::Int,
-    num_cols::Int,
-)
-    M = SparseArrays.sparse(rows, cols, vals, num_rows, num_cols)
-    SparseArrays.fkeep!((i, j, x) -> abs(x) > 1e-14, M)
-
-    return M
-end
-
-"""
     _c1_pole_extraction(polar_data::PolarData)
 
 Builds the extraction matrix of the [`C1AtPole`](@ref) space of `polar_data`.
@@ -902,7 +867,8 @@ function _c1_pole_extraction(polar_data::PolarData)
         end
     end
 
-    E = _sparse_from_triplets(rows, cols, vals, num_basis, num_basis_θ * num_basis_ρ)
+    E = SparseArrays.sparse(rows, cols, vals, num_basis, num_basis_θ * num_basis_ρ)
+    SparseArrays.droptol!(E, 1e-14)
 
     return E, E_tp
 end
@@ -1016,7 +982,8 @@ function _gradient_pole_extraction(
         )
     end
 
-    E = _sparse_from_triplets(rows, cols, vals, num_basis, num_tp)
+    E = SparseArrays.sparse(rows, cols, vals, num_basis, num_tp)
+    SparseArrays.droptol!(E, 1e-14)
 
     return E, E_tp
 end
@@ -1037,7 +1004,7 @@ function _vanishing_pole_extraction(num_basis_1::Int, num_basis_2::Int, two_pole
     last_ring = two_poles ? num_basis_2 - 1 : num_basis_2
     E_tp = [i + (j - 1) * num_basis_1 for j in 2:last_ring for i in 1:num_basis_1]
     num_basis = length(E_tp)
-    E = _sparse_from_triplets(
+    E = SparseArrays.sparse(
         collect(1:num_basis), E_tp, ones(num_basis), num_basis, num_basis_1 * num_basis_2
     )
 
@@ -1057,7 +1024,7 @@ function _build_polar_extraction_operator(
     E::SparseArrays.SparseMatrixCSC{Float64, Int}, tensor_product_spaces::T
 ) where {num_components, T <: NTuple{num_components, TensorProductSpace}}
     num_elements = get_num_elements(tensor_product_spaces[1])
-    offsets = cumsum([0; collect(map(get_num_basis, tensor_product_spaces))])
+    offsets = _get_tensor_product_dof_offsets(tensor_product_spaces)
     extraction_coefficients = Vector{NTuple{num_components, Matrix{Float64}}}(
         undef, num_elements
     )
@@ -1101,9 +1068,9 @@ part of the tensor-product basis function it is identical to.
 function _build_polar_dof_partition(
     E_tp::Vector{Int}, tensor_product_spaces::T, two_poles::Bool
 ) where {num_components, T <: NTuple{num_components, TensorProductSpace}}
-    offsets = cumsum([0; collect(map(get_num_basis, tensor_product_spaces))])
+    offsets = _get_tensor_product_dof_offsets(tensor_product_spaces)
     # Whether every (stacked) tensor-product basis function is in a part at ρ = 1.
-    at_top = falses(offsets[end])
+    at_top = falses(sum(get_num_basis, tensor_product_spaces))
     for component in 1:num_components
         tp_space = tensor_product_spaces[component]
         tp_partition = only(get_dof_partition(tp_space))

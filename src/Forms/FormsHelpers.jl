@@ -677,7 +677,9 @@ end
 """
     create_polar_spline_de_rham_complex(
         num_elements::NTuple{2, Int},
-        section_spaces::NTuple{2, FunctionSpaces.AbstractCanonicalSpace},
+        section_spaces::Union{
+            NTuple{2, Int}, NTuple{2, FunctionSpaces.AbstractCanonicalSpace}
+        },
         regularities::NTuple{2, Int};
         R::Float64=1.0,
         two_poles::Bool=false,
@@ -701,9 +703,9 @@ the poles.
 # Arguments
 - `num_elements::NTuple{2, Int}`: The number of elements in the angular and radial
     directions.
-- `section_spaces::NTuple{2, FunctionSpaces.AbstractCanonicalSpace}`: The section spaces in
-    the angular and radial directions. Alternatively, the polynomial degrees can be given,
-    in which case Bernstein polynomials are used.
+- `section_spaces::Union{NTuple{2, Int}, NTuple{2, FunctionSpaces.AbstractCanonicalSpace}}`:
+    The section spaces in the angular and radial directions, or their polynomial degrees, in
+    which case Bernstein polynomials are used.
 - `regularities::NTuple{2, Int}`: The regularities in the angular and radial directions.
 - `R::Float64=1.0`: The radius of the standard polar geometry.
 - `two_poles::Bool=false`: Whether the geometry has a second pole. The standard geometry is
@@ -713,7 +715,7 @@ the poles.
     net of the geometry. Defaults to the standard polar geometry.
 
 # Returns
-- `::Vector{AbstractFormSpace}`: The 0-, 1- and 2-form spaces of the complex.
+- `::NTuple{3, AbstractFormSpace}`: The 0-, 1- and 2-form spaces of the complex.
 """
 function create_polar_spline_de_rham_complex(
     num_elements::NTuple{2, Int},
@@ -737,21 +739,13 @@ function create_polar_spline_de_rham_complex(
         FunctionSpaces.get_derivative_space,
         FunctionSpaces.get_univariate_spaces(polar_data),
     )
-    polar_spaces = (
-        FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.C1AtPole()),
-        FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.GradientAtPole()),
-        FunctionSpaces.PolarSplineSpace(
-            polar_data, derivative_spaces, FunctionSpaces.VanishingAtPole()
-        ),
+    P⁰ = FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.C1AtPole)
+    P¹ = FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.GradientAtPole)
+    P² = FunctionSpaces.PolarSplineSpace(
+        polar_data, derivative_spaces, FunctionSpaces.VanishingAtPole
     )
-    form_spaces = Vector{AbstractFormSpace}(undef, 3)
-    for form_rank in 0:2
-        form_spaces[form_rank + 1] = FormSpace(
-            form_rank, polar_spaces[form_rank + 1], "ω_$form_rank"
-        )
-    end
 
-    return form_spaces
+    return FormSpace(0, P⁰, "ω_0"), FormSpace(1, P¹, "ω_1"), FormSpace(2, P², "ω_2")
 end
 
 ############################################################################################

@@ -530,7 +530,7 @@ end
     @testset "Polar Splines (Scalar)" verbose = true begin
         p = 2
         polar_data = FunctionSpaces.create_polar_data(num_els, (p, p), (p - 1, p - 1))
-        P1 = FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.C1AtPole())
+        P1 = FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.C1AtPole)
         scaling = FunctionSpaces.scaling_uniform(P1, (2, 2))
         pscal = Scaling(
             FunctionSpaces.get_geometry(P1),
@@ -574,7 +574,7 @@ end
     @testset "Polar Splines (Vector)" verbose = true begin
         p = 2
         polar_data = FunctionSpaces.create_polar_data(num_els, (p, p), (p - 1, p - 1))
-        P1 = FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.GradientAtPole())
+        P1 = FunctionSpaces.PolarSplineSpace(polar_data, FunctionSpaces.GradientAtPole)
         scaling = FunctionSpaces.scaling_uniform(P1, (2, 2))
         pscal = Scaling(
             FunctionSpaces.get_geometry(P1),
@@ -612,6 +612,70 @@ end
             if PLOT
                 plot(space, "polar-vector-thb")
             end
+        end
+    end
+
+    @testset "Polar Splines (Vanishing)" verbose = true begin
+        p = 2
+        polar_data = FunctionSpaces.create_polar_data(num_els, (p, p), (p - 1, p - 1))
+        factor_spaces = map(
+            FunctionSpaces.get_derivative_space,
+            FunctionSpaces.get_univariate_spaces(polar_data),
+        )
+        P2 = FunctionSpaces.PolarSplineSpace(
+            polar_data, factor_spaces, FunctionSpaces.VanishingAtPole
+        )
+        T2 = FunctionSpaces.TensorProductSpace(factor_spaces)
+        # Hierarchical space of the given type, on the parametric domain.
+        function hierarchical_space(space, ::Type{B}) where {B}
+            scaling = FunctionSpaces.scaling_uniform(space, (2, 2))
+            geo_scal = Scaling(
+                FunctionSpaces.get_parametric_geometry(space),
+                FunctionSpaces.get_parametric_geometry(get_child(scaling)),
+                Hierarchical.get_relations(geo_scal_1),
+            )
+            geo = Geometry.HierarchicalGeometry(
+                TreeHierarchy(active_info, [geo_scal]; check_tree=false)
+            )
+
+            return FunctionSpaces.HierarchicalSpace(
+                geo, geo, [scaling], SelectionStandard, B
+            )
+        end
+        # Evaluation of all basis functions (rows are points) on one element.
+        function evaluate_all(space, element_id, xi)
+            values = zeros(Points.get_num_points(xi), FunctionSpaces.get_num_basis(space))
+            values[:, get_basis_indices(space, element_id)] .= FunctionSpaces.evaluate(
+                space, element_id, xi
+            )[1][1][1]
+
+            return values
+        end
+
+        # Refining functions that vanish at the pole only involves functions that vanish
+        # there. The (truncated) hierarchical basis is thus that of the tensor-product
+        # space without the functions that do not vanish at the pole.
+        xi_pole = Points.TensorProductPoints((LinRange(0, 1, 6), [0.0]))
+        @testset "$B" for B in (HB, THB)
+            space, tp_space = hierarchical_space(P2, B), hierarchical_space(T2, B)
+            elements = 1:FunctionSpaces.get_num_elements(space)
+            # The elements at the pole are those with ρ = 0 as lower radial bound.
+            at_pole = filter(elements) do e
+                return iszero(FunctionSpaces.get_element_vertices(tp_space, e)[2][1])
+            end
+            pole_values = reduce(vcat, evaluate_all(tp_space, e, xi_pole) for e in at_pole)
+            vanishing = findall(v -> maximum(abs, v) < 1e-14, eachcol(pole_values))
+
+            @test length(at_pole) == 2 * num_els[1]
+            @test FunctionSpaces.get_num_basis(space) == length(vanishing)
+            @test length(vanishing) ==
+                FunctionSpaces.get_num_basis(tp_space) - 2 * num_els[1]
+            @test @compare elements (e -> evaluate_all(tp_space, e, xi_2d)[:, vanishing]) (
+                e -> evaluate_all(space, e, xi_2d)
+            ) op = (a, b) -> isapprox(a, b; atol=1e-13)
+            @test @compare eachindex(vanishing) (b -> get_support(tp_space, vanishing[b])) (
+                b -> get_support(space, b)
+            )
         end
     end
 end

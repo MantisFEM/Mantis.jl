@@ -2,6 +2,7 @@ module GTBSplineTests
 
 using Mantis
 
+using LinearAlgebra: I
 using Test
 
 deg1 = 3
@@ -125,6 +126,57 @@ GB_periodic = FunctionSpaces.GTBSplineSpace((B,), [2])
 @test !FunctionSpaces.is_periodic(FunctionSpaces.GTBSplineSpace((B,), [-1]))
 @test !FunctionSpaces.is_periodic(
     FunctionSpaces.GTBSplineSpace((B1_univariate_bs, B2_univariate_bs), [1, -1])
+)
+
+# Lowest regularity in the interior of the domain. ------------------------------------------
+@test FunctionSpaces.get_min_regularity(uniform_bspline_space(4, 3, 2)) == 2
+@test FunctionSpaces.get_min_regularity(uniform_bspline_space(4, 3, -1)) == -1
+@test FunctionSpaces.get_min_regularity(uniform_bspline_space(1, 3, 2)) == 3
+# The weights of a rational space do not change its regularity.
+@test FunctionSpaces.get_min_regularity(
+    FunctionSpaces.RationalFESpace(uniform_bspline_space(4, 3, 1), collect(1.0:10.0))
+) == 1
+# The last interface only counts for periodic spaces.
+patches = (B1_univariate_bs, B2_univariate_bs)
+for (regularity, min_regularity) in
+    (([1, -1], 1), ([0, -1], 0), ([1, 0], 0), ([-1, -1], -1), ([-1, 1], -1))
+    space = FunctionSpaces.GTBSplineSpace(patches, regularity)
+    @test FunctionSpaces.get_min_regularity(space) == min_regularity
+end
+
+# Interfaces without smoothness (regularity -1) impose no constraints. ---------------------
+num_bsplines = sum(FunctionSpaces.get_num_basis, patches)
+for regularity in ([-1, -1], [-1, 1], [0, -1], [1, 0])
+    space = FunctionSpaces.GTBSplineSpace(patches, regularity)
+    @test FunctionSpaces.get_num_basis(space) == num_bsplines - sum(regularity .+ 1)
+    # Differentiating reduces the regularity at the interfaces to no less than -1.
+    derivative_space = FunctionSpaces.get_derivative_space(space)
+    @test FunctionSpaces.get_patch_interface_regularities(derivative_space) ==
+        max.(regularity .- 1, -1)
+    @test FunctionSpaces.get_num_basis(derivative_space) ==
+        num_bsplines - 2 - sum(max.(regularity, 0))
+end
+# If no interface is smooth, the GTB-splines are the B-splines of the patches.
+space = FunctionSpaces.GTBSplineSpace(patches, [-1, -1])
+@test FunctionSpaces.assemble_global_extraction_matrix(space) == I
+# With smoothness at the periodic interface only, the first and last elements still match.
+space = FunctionSpaces.GTBSplineSpace(patches, [-1, 1])
+function end_point_derivatives(element_id, ξ)
+    evaluation = FunctionSpaces.evaluate(
+        space, element_id, Points.TensorProductPoints(([ξ],)), 1
+    )
+    values = zeros(FunctionSpaces.get_num_basis(space), 2)
+    element_length = FunctionSpaces.get_element_lengths(space, element_id)[1]
+    for j in 0:1
+        indices = FunctionSpaces.get_basis_indices(space, element_id)
+        values[indices, j + 1] .= evaluation[j + 1][1][1][1, :] ./ element_length^j
+    end
+
+    return values
+end
+num_elements = FunctionSpaces.get_num_elements(space)
+@test isapprox(
+    end_point_derivatives(1, 0.0), end_point_derivatives(num_elements, 1.0); atol=1e-12
 )
 
 end
